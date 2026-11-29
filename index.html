@@ -4422,6 +4422,60 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
     const INITIAL_SONGBOOK_FILE_ID = "songbook-2026-10-03-base";
     let activeSongbookFileId = INITIAL_SONGBOOK_FILE_ID;
 
+
+    // Pastāvīgā dziesmu grāmatas glabātuve: IndexedDB, viena stabila atslēga.
+    // HTML faila identifikators vairs neveido atsevišķu pilnu datu kopiju.
+    const SONGBOOK_DB_NAME = 'RaimondaDziesmuGramatasDB';
+    const SONGBOOK_DB_STORE = 'songbooks';
+    const SONGBOOK_DB_RECORD_KEY = APP_KEY_UNIQUE;
+    let songbookDbPromise = null;
+    let persistedSongbookStateCache = null;
+    let songbookWriteQueue = Promise.resolve();
+    let songbookStorageReady = false;
+
+    function openSongbookDatabase() {
+      if (!('indexedDB' in window)) return Promise.reject(new Error('Šis pārlūks neatbalsta IndexedDB.'));
+      if (!songbookDbPromise) {
+        songbookDbPromise = new Promise((resolve, reject) => {
+          const request = indexedDB.open(SONGBOOK_DB_NAME, 1);
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains(SONGBOOK_DB_STORE)) db.createObjectStore(SONGBOOK_DB_STORE);
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error || new Error('Neizdevās atvērt IndexedDB.'));
+          request.onblocked = () => reject(new Error('IndexedDB atvēršanu bloķē cita atvērta dziesmu grāmatas cilne.'));
+        });
+      }
+      return songbookDbPromise;
+    }
+
+    async function readSongbookFromIndexedDB() {
+      const db = await openSongbookDatabase();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(SONGBOOK_DB_STORE, 'readonly');
+        const request = tx.objectStore(SONGBOOK_DB_STORE).get(SONGBOOK_DB_RECORD_KEY);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error('Neizdevās nolasīt dziesmu grāmatas datus.'));
+      });
+    }
+
+    function writeSongbookToIndexedDB(state) {
+      const snapshot = cloneSongbookData(state);
+      songbookWriteQueue = songbookWriteQueue.catch(() => {}).then(async () => {
+        const db = await openSongbookDatabase();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(SONGBOOK_DB_STORE, 'readwrite');
+          tx.objectStore(SONGBOOK_DB_STORE).put(snapshot, SONGBOOK_DB_RECORD_KEY);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error || new Error('IndexedDB saglabāšanas kļūda.'));
+          tx.onabort = () => reject(tx.error || new Error('IndexedDB saglabāšana tika pārtraukta.'));
+        });
+        return true;
+      });
+      return songbookWriteQueue;
+    }
+
     function makeSongbookFileId() {
       if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
       return 'songbook-' + Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -4552,13 +4606,13 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
       // Vēsture tiek ierakstīta kopā ar pilno stāvokli, lai neradītu dublētu glabātuvi.
     }
 
-    function clearHistoryLog() {
+    async function clearHistoryLog() {
       if (!confirm("Vai tiešām vēlies neatgriezeniski notīrīt visu izmaiņu vēsturi šajā ierīcē?")) return;
       try {
         actionHistoryLog = [];
         // Vēstures notīrīšana ir īsta saglabājama darbība.
         // Citādi vecā vēsture varētu atgriezties no iegultā HTML stāvokļa.
-        persistSongbookStateOrThrow();
+        await persistSongbookStateOrThrow();
         openHistoryVault();
         alert("✅ Izmaiņu vēsture ir notīrīta.");
       } catch (e) {
@@ -4688,121 +4742,78 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
       });
     }
 
-    function initDataStorage() {
+    async function initDataStorage() {
       const baseList = cloneSongbookData(defaultSongsList) || [];
       const baseData = cloneSongbookData(defaultSongsData) || {};
       const embeddedState = readEmbeddedSongbookState();
+      if (embeddedState && embeddedState.fileId) activeSongbookFileId = embeddedState.fileId;
 
-      if (embeddedState && embeddedState.fileId) {
-        activeSongbookFileId = embeddedState.fileId;
-      }
-
-      const keys = getSongbookStorageKeys();
-      let localState = null;
+      let indexedState = null;
       let legacyState = null;
-      let scopedHistory = null;
+      try { indexedState = migrateSongbookState(await readSongbookFromIndexedDB()); }
+      catch (dbError) {
+        console.error('IndexedDB nav pieejama:', dbError);
+        throw new Error('Dziesmu grāmatas glabātuvi neizdevās atvērt. Dati nav mainīti. Pārbaudi, vai lapa atvērta pārlūkā, kas atbalsta IndexedDB.');
+      }
 
-      try {
-        const rawLocal = localStorage.getItem(keys.state);
-        if (rawLocal) localState = migrateSongbookState(JSON.parse(rawLocal));
-        scopedHistory = localStorage.getItem(keys.log);
-      } catch (e) {}
-
-      // Vienreizēja pāreja no vecās kopīgās glabātuves. Pēc pārejas jaunā
-      // sistēma vairs neraksta kopīgajā atslēgā, tādēļ dažādi HTML faili
-      // vairs nevar viens otru pārrakstīt.
-      if (!localState) {
+      // Vienreiz importējam iepriekšējās versijas localStorage datus, ja tie ir jaunāki par HTML datiem.
+      if (!indexedState) {
         try {
-          const migratedFlag = localStorage.getItem(APP_KEY_UNIQUE + '_storage_v3_migrated');
-          const rawLegacy = localStorage.getItem(APP_KEY_UNIQUE);
-          if (!migratedFlag && rawLegacy) legacyState = migrateSongbookState(JSON.parse(rawLegacy));
-        } catch (e) {}
+          const oldKeys = getSongbookStorageKeys();
+          const rawScoped = localStorage.getItem(oldKeys.state);
+          if (rawScoped) legacyState = migrateSongbookState(JSON.parse(rawScoped));
+          if (!legacyState) {
+            const rawLegacy = localStorage.getItem(APP_KEY_UNIQUE);
+            if (rawLegacy) legacyState = migrateSongbookState(JSON.parse(rawLegacy));
+          }
+        } catch (e) { console.warn('Vecos pārlūka datus neizdevās importēt; izmantojam iegulto HTML kopiju.', e); }
       }
 
-      const embeddedTime = embeddedState && embeddedState.savedAt ? Date.parse(embeddedState.savedAt) : NaN;
-      const localTime = localState && localState.savedAt ? Date.parse(localState.savedAt) : NaN;
-      const legacyTime = legacyState && legacyState.savedAt ? Date.parse(legacyState.savedAt) : NaN;
-
-      let chosenState = null;
-      if (embeddedState && localState) {
-        chosenState = (Number.isFinite(localTime) &&
-                       (!Number.isFinite(embeddedTime) || localTime > embeddedTime))
-          ? localState : embeddedState;
-      } else if (embeddedState && legacyState) {
-        chosenState = (Number.isFinite(legacyTime) &&
-                       (!Number.isFinite(embeddedTime) || legacyTime > embeddedTime))
-          ? legacyState : embeddedState;
-      } else {
-        chosenState = embeddedState || localState || legacyState;
-      }
-
-      if (legacyState && !localState) {
-        try { localStorage.setItem(APP_KEY_UNIQUE + '_storage_v3_migrated', '1'); } catch (e) {}
-      }
+      const candidates = [embeddedState, indexedState, legacyState].filter(Boolean);
+      candidates.sort((x,y) => {
+        const tx = Date.parse(x.savedAt || '') || 0;
+        const ty = Date.parse(y.savedAt || '') || 0;
+        return ty - tx;
+      });
+      const chosenState = candidates[0] || null;
 
       if (chosenState) {
         savedSongsList = cloneSongbookData(chosenState.list) || [];
         songsData = normalizeSongbookData(chosenState.data);
-        actionHistoryLog = Array.isArray(chosenState.history)
-          ? cloneSongbookData(chosenState.history)
-          : [];
-
+        actionHistoryLog = Array.isArray(chosenState.history) ? cloneSongbookData(chosenState.history) : [];
         if (chosenState.profile && chosenState.profile.avatar) {
           const avatarEl = document.getElementById('userAvatarImg');
           if (avatarEl) avatarEl.src = chosenState.profile.avatar;
-          try { localStorage.setItem('myUserAvatar', chosenState.profile.avatar); } catch (e) {}
         }
-
-        mergeSongbookDefaults(baseList, baseData);
-        saveSongbookState();
-        return;
+      } else {
+        savedSongsList = baseList;
+        songsData = baseData;
+        actionHistoryLog = [];
       }
-
-      savedSongsList = baseList;
-      songsData = baseData;
-      actionHistoryLog = [];
       mergeSongbookDefaults(baseList, baseData);
-      saveSongbookState();
+      persistedSongbookStateCache = getSongbookState();
+      await writeSongbookToIndexedDB(persistedSongbookStateCache);
+      // Pēc sekmīgas importēšanas izdzēšam tikai vecās dziesmu grāmatas kopijas.
+      // Citas lietotnes preferences (piem., profila attēls) netiek aiztiktas.
+      try {
+        const oldKeys = getSongbookStorageKeys();
+        [oldKeys.state, oldKeys.list, oldKeys.data, oldKeys.log, oldKeys.backup, APP_KEY_UNIQUE].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+      } catch (e) {}
+      songbookStorageReady = true;
     }
+
     function saveSongbookState() {
       const state = getSongbookState();
-      const keys = getSongbookStorageKeys();
-      const fullJson = JSON.stringify(state);
-
-      const writeAndVerify = () => {
-        localStorage.setItem(keys.state, fullJson);
-        const verify = localStorage.getItem(keys.state);
-        if (verify !== fullJson) throw new Error('Ierīces glabātuve neatdeva tieši saglabātos datus.');
-        return true;
-      };
-
-      try {
-        // Pilnais stāvoklis ietver dziesmu sarakstu un dziesmu datus.
-        // Atbrīvojam tikai atkārtoti izveidojamas kopijas; galveno stāvokli neaiztiekam.
-        try { localStorage.removeItem(keys.list); } catch (e) {}
-        try { localStorage.removeItem(keys.data); } catch (e) {}
-        try { localStorage.removeItem(keys.log); } catch (e) {}
-        try { return writeAndVerify(); }
-        catch (firstError) {
-          if (!firstError || (firstError.name !== 'QuotaExceededError' && firstError.name !== 'NS_ERROR_DOM_QUOTA_REACHED')) throw firstError;
-          // QuotaExceededError gadījumā dzēšam tikai dublētas/atjaunojamas kopijas,
-          // nevis iepriekšējo galveno stāvokli vai dziesmu datus.
-          try { localStorage.removeItem(keys.backup); } catch (e) {}
-          try { localStorage.removeItem('myUserAvatar'); } catch (e) {} // avatar ir iekļauts HTML attēlā
-          try {
-            if (localStorage.getItem(APP_KEY_UNIQUE + '_storage_v3_migrated') === '1') {
-              localStorage.removeItem(APP_KEY_UNIQUE); // vecās sistēmas kopija pēc migrācijas
-            }
-          } catch (e) {}
-          try { localStorage.removeItem(keys.list); } catch (e) {}
-          try { localStorage.removeItem(keys.data); } catch (e) {}
-          try { localStorage.removeItem(keys.log); } catch (e) {}
-          return writeAndVerify();
-        }
-      } catch (e) {
-        console.error('KRITISKA SAGLABĀŠANAS KĻŪDA:', e);
-        throw new Error('Dziesmu grāmatas datus ierīcē neizdevās droši saglabāt: ' + (e && e.name ? e.name : 'nezināma kļūda'));
+      persistedSongbookStateCache = cloneSongbookData(state);
+      if (!songbookStorageReady) {
+        // Sākotnējās inicializācijas laikā dati tiek ierakstīti pēc izvēles/migrācijas.
+        return Promise.resolve(true);
       }
+      return writeSongbookToIndexedDB(state).catch(error => {
+        console.error('IndexedDB saglabāšanas kļūda:', error);
+        alert('❌ Izmaiņas neizdevās saglabāt ierīces datubāzē. Neaizver šo lapu un izveido JSON rezerves kopiju. Kļūda: ' + (error.message || error));
+        throw error;
+      });
     }
 
     function persistSongbookStateOrThrow() {
@@ -4811,7 +4822,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
 
     // Vecais nosaukums paliek kā savietojamības tilts esošajām pogām/kodam.
     function saveAllToLocalStorage() {
-      saveSongbookState();
+      return saveSongbookState();
     }
 
     function serializeSongbookState(state) {
@@ -4987,7 +4998,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
       return cloneSongbookData(state);
     }
 
-    function applyImportedSongbookState(state) {
+    async function applyImportedSongbookState(state) {
       if (!validateSongbookState(state)) {
         throw new Error('Atjaunojamie dati nav derīgi.');
       }
@@ -5004,7 +5015,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
       savedSongsList = newList;
       songsData = newData;
       actionHistoryLog = newHistory;
-      saveSongbookState();
+      await saveSongbookState();
 
       if (typeof renderSongList === 'function') renderSongList();
       if (typeof lockEditingView === 'function') lockEditingView();
@@ -5028,7 +5039,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
         const currentState = getSongbookState();
         saveExportSafetySnapshot(currentState);
 
-        applyImportedSongbookState(importedState);
+        await applyImportedSongbookState(importedState);
         alert('✅ Dziesmu grāmatas dati ir veiksmīgi atjaunoti no HTML faila.');
       } catch (e) {
         console.error('Dziesmu grāmatas importa kļūda:', e);
@@ -5346,7 +5357,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
     }
     function closeTvModal() { const m = document.getElementById('tvModal'); if (m) m.style.display = 'none'; }
 
-    function addNewSongOnly() {
+    async function addNewSongOnly() {
       let defaultId = getNextAvailableId();
       const numInput = prompt("Ievadi jaunās dziesmas NUMURU:", defaultId);
       if (!numInput || numInput.trim() === "") return;
@@ -5368,7 +5379,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
         songsData[numTrimmed] = { lyrics: '', yt: '', sp: '', kr: '', history: '' };
         currentSongId = numTrimmed;
         logUserAction(`Pievienota jauna dziesma: #${numTrimmed} ${titleTrimmed}`);
-        persistSongbookStateOrThrow();
+        await persistSongbookStateOrThrow();
       } catch (e) {
         savedSongsList = oldList;
         songsData = oldData;
@@ -5423,7 +5434,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
       const reader = new FileReader();
       reader.onload = function() {
         const source = new Image();
-        source.onload = function() {
+        source.onload = async function() {
           // Profila bilde tiek samazināta līdz 512 px garākajā malā,
           // lai tā neaizpūstu HTML eksportu ar nevajadzīgi lielu failu.
           const maxSide = 512;
@@ -5440,10 +5451,9 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
 
           const avatarEl = document.getElementById('userAvatarImg');
           if (avatarEl) avatarEl.src = compactAvatar;
-          try { localStorage.setItem('myUserAvatar', compactAvatar); } catch(e) {}
           // Profila bilde tagad ir daļa no jaunā dziesmu grāmatas stāvokļa
           // un tāpēc nonāk arī HTML eksportā.
-          saveSongbookState();
+          await saveSongbookState();
         };
         source.src = reader.result;
       };
@@ -5591,7 +5601,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
       </div>`;
     }
 
-    function saveSongData() {
+    async function saveSongData() {
       // Saglabājam stāvokļa momentuzņēmumu PIRMS rediģētās vērtības tiek
       // ievietotas darba datos. Ja glabātuve atsaka rakstīšanu, atjaunojam
       // iepriekšējo stāvokli, lai nākamais mēģinājums netiktu kļūdaini atzīts
@@ -5627,8 +5637,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
         // ka dziesma jau ir saglabāta.
         let persistedStateBefore = null;
         try {
-          const persistedRaw = localStorage.getItem(getSongbookStorageKeys().state);
-          if (persistedRaw) persistedStateBefore = JSON.parse(persistedRaw);
+          if (persistedSongbookStateCache) persistedStateBefore = cloneSongbookData(persistedSongbookStateCache);
         } catch (storageReadError) {
           console.warn('Neizdevās nolasīt iepriekš saglabāto stāvokli.', storageReadError);
         }
@@ -5698,10 +5707,8 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
 
         // Kritiskais solis: ierakstām jauno stāvokli faktiskajā glabātuvē
         // un tikai pēc veiksmīgas glabāšanas turpinām ar UI atjaunošanu.
-        persistSongbookStateOrThrow();
-        const storedFullState = localStorage.getItem(getSongbookStorageKeys().state);
-        if (!storedFullState) throw new Error('Saglabātais stāvoklis nav atrodams ierīces glabātuvē.');
-        const savedState = migrateSongbookState(JSON.parse(storedFullState));
+        await persistSongbookStateOrThrow();
+        const savedState = migrateSongbookState(persistedSongbookStateCache);
         if (!savedState) throw new Error('Saglabāto stāvokli neizdevās nolasīt no ierīces glabātuves.');
         const savedItem = savedState.list.find(s => s.id === currentSongId);
         const savedData = savedState.data[currentSongId];
@@ -5738,7 +5745,7 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
         // Tāpēc pēc tā pievienošanas saglabājam vēlreiz — tikai tad jaunais
         // ieraksts nonāk arī lejupielādējamajā HTML.
         logUserAction(historyActionText, detailsSummary);
-        persistSongbookStateOrThrow();
+        await persistSongbookStateOrThrow();
 
         document.getElementById('currentSongTitle').innerText = currentSongId + ". " + newTitle;
         document.getElementById('lyricsHeaderTitle').innerText = currentSongId + ". " + newTitle;
@@ -5748,57 +5755,14 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
         renderSongList();
         lockEditingView();
 
-        // Atsevišķi HTML faili Android ierīcē ne vienmēr saglabā localStorage
-        // pēc aizvēršanas. Tāpēc pēc veiksmīgas datu pārbaudes izveidojam arī
-        // jaunu HTML kopiju ar izmaiņām pašā failā — tā paliek saglabāta.
-        const dl1 = document.getElementById('downloadHtmlAfterSave');
-        const dl2 = document.getElementById('downloadHtmlAfterSaveLyrics');
-        if (dl1) dl1.style.display = 'none';
-        if (dl2) dl2.style.display = 'none';
-        const exported = exportDataFileNow(false);
-        if (!exported) throw new Error('Dati saglabājās pārlūkā, bet atjaunināto HTML failu neizdevās lejupielādēt.');
-        alert("✅ Izmaiņas saglabātas un atjauninātais HTML fails lejupielādēts. Atver turpmāk lejupielādēto failu, lai izmaiņas nepazustu.");
+        // Ikdienas saglabāšana notiek IndexedDB. HTML lejupielāde ir tikai
+        // atsevišķa rezerves kopēšanas darbība, ko lietotājs palaiž pats.
+        alert("✅ Izmaiņas saglabātas šīs ierīces IndexedDB glabātuvē.");
         return true;
       } catch (e) {
         console.error('Dziesmas saglabāšanas kļūda:', e);
-        // Ja ierīces localStorage ir pilns, mēģinām saglabāt izmaiņas tieši
-        // jaunā HTML failā. Šajā ceļā nav nepieciešams rakstīt lielos datus
-        // localStorage; eksportētais fails kļūst par saglabāto kopiju.
-        const quotaError = e && (e.name === 'QuotaExceededError' ||
-          e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || /QuotaExceededError|quota/i.test(e.message || ''));
-        if (quotaError) {
-          try {
-            // Ierakstām rezerves vēstures notikumu pašā eksportējamajā stāvoklī.
-            // Tas ir vajadzīgs arī tad, ja kļūda notika pirms parastā vēstures ieraksta.
-            const fallbackTitle = document.getElementById('editTitleInput')?.value.trim() || currentSongId || 'nezināma dziesma';
-            const fallbackLyrics = document.getElementById('lyricsEditor')?.value || '';
-            const fallbackHistory = document.getElementById('songHistoryEditor')?.value || '';
-            const latestHistory = Array.isArray(actionHistoryLog) ? actionHistoryLog[0] : null;
-            const alreadyLogged = latestHistory && String(latestHistory.action || '').includes(String(currentSongId)) &&
-              String(latestHistory.action || '').includes('Saglabāta dziesma');
-            if (!alreadyLogged) {
-              logUserAction(
-                `Saglabātas izmaiņas HTML rezerves failā: #${currentSongId} ${fallbackTitle}`,
-                `<div><b>Rezerves saglabāšana:</b> pārlūka glabātuve bija pilna; dati ierakstīti lejupielādējamajā HTML failā.</div>` +
-                `<div><b>Dziesmas vārdu garums:</b> ${fallbackLyrics.length} rakstzīmes.</div>` +
-                `<div><b>Piezīmju garums:</b> ${fallbackHistory.length} rakstzīmes.</div>`
-              );
-            }
-            const exportedOnQuota = exportDataFileNow(false);
-            if (exportedOnQuota) {
-              document.getElementById('currentSongTitle').innerText = currentSongId + '. ' + (document.getElementById('editTitleInput')?.value.trim() || '');
-              document.getElementById('lyricsHeaderTitle').innerText = document.getElementById('currentSongTitle').innerText;
-              document.getElementById('lyricsText').innerText = document.getElementById('lyricsEditor')?.value || 'Teksts vēl nav pievienots.';
-              document.getElementById('songHistoryDisplay').innerText = document.getElementById('songHistoryEditor')?.value || 'Nav pievienotas norādes vai akordi.';
-              renderSongList();
-              lockEditingView();
-              alert('✅ Ierīces pārlūka atmiņa ir pilna, tāpēc izmaiņas saglabātas jaunā HTML failā. Atver jaunāko lejupielādēto failu. QR sākuma ekrāns ir iekļauts.');
-              return true;
-            }
-          } catch (exportQuotaError) {
-            console.error('Saglabāšana HTML failā pēc atmiņas limita kļūdas neizdevās:', exportQuotaError);
-          }
-        }
+        // IndexedDB kļūmes gadījumā neveicam automātisku HTML lejupielādi.
+        // Redaktora lauki paliek atvērti, lai lietotājs nezaudētu ievadīto tekstu.
         // Atgriežam darba datus stāvoklī pirms šī mēģinājuma tikai tad,
         // ja neizdevās arī drošā saglabāšana jaunā HTML failā. Redaktora
         // laukus neaiztiekam, tādēļ lietotāja ievadītais teksts paliek laukos
@@ -5996,17 +5960,17 @@ pēc video apraksta dziesmas komponējis neredzīgais komponists imants ozols, d
       window.open("https://gemini.google.com/?q=" + encodeURIComponent(promptText), '_blank');
     });
 
-    window.onload = function() {
-      initDataStorage();
-      const savedPic = localStorage.getItem('myUserAvatar');
-      const avatarEl = document.getElementById('userAvatarImg');
-      if (savedPic && (!avatarEl || !avatarEl.src || avatarEl.src.includes('via.placeholder.com'))) {
-        avatarEl.src = savedPic;
+    window.onload = async function() {
+      try {
+        await initDataStorage();
+        updateSeasonalFolkSong();
+        renderSongList();
+        document.getElementById('shareBoxText').innerText = "...";
+        document.getElementById('shareActionBtn').style.display = 'none';
+      } catch (startupError) {
+        console.error('Dziesmu grāmatas startēšanas kļūda:', startupError);
+        alert('❌ Dziesmu grāmatas datu glabātuvi neizdevās inicializēt. Esošie dati nav dzēsti. ' + (startupError.message || startupError));
       }
-      updateSeasonalFolkSong();
-      renderSongList();
-      document.getElementById('shareBoxText').innerText = "...";
-      document.getElementById('shareActionBtn').style.display = 'none';
     };
   </script>
 
