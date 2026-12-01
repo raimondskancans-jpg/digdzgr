@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171717">
+<title>Paroles atjaunošana — Mana Dziesmu Grāmata</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#101114;color:#f5f5f5}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px;background:linear-gradient(145deg,#17191e,#0d0e10)}
+main{width:min(100%,460px);background:#202329;border:1px solid #383d46;border-radius:20px;padding:26px;box-shadow:0 16px 48px #0007}
+h1{font-size:25px;line-height:1.2;margin:0 0 10px}p{color:#c6cad1;line-height:1.5;margin:8px 0 18px}.field{display:block;margin:16px 0 6px;font-weight:600}input{width:100%;padding:14px;border:1px solid #59616d;border-radius:11px;background:#111318;color:white;font-size:16px}button{width:100%;padding:14px;margin-top:18px;border:0;border-radius:11px;background:#e6e8ec;color:#15171a;font-size:16px;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.muted{font-size:13px;color:#aeb4be}.status{margin-top:16px;padding:13px;border-radius:10px;line-height:1.45;display:none;white-space:pre-wrap}.status.show{display:block}.ok{background:#173b2b;color:#c9f4d8}.err{background:#492326;color:#ffd9dc}.hide{display:none!important}.back{display:inline-block;color:#d9e3ff;margin-top:18px;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Mana Dziesmu Grāmata</h1>
+<p id="intro">Šeit vari pieprasīt paroles atjaunošanas saiti savam īpašnieka kontam.</p>
+<section id="request">
+<label class="field" for="email">Supabase konta e-pasts</label>
+<input id="email" type="email" autocomplete="email" placeholder="Tavs e-pasts" required>
+<button id="send">Nosūtīt paroles atjaunošanas saiti</button>
+</section>
+<section id="change" class="hide">
+<label class="field" for="password">Jaunā parole</label>
+<input id="password" type="password" autocomplete="new-password" minlength="8" placeholder="Vismaz 8 simboli" required>
+<label class="field" for="confirm">Atkārto jauno paroli</label>
+<input id="confirm" type="password" autocomplete="new-password" minlength="8" placeholder="Ievadi paroli vēlreiz" required>
+<button id="save">Saglabāt jauno paroli</button>
+</section>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<a class="back" href="https://raimondskancans-jpg.github.io/digdzgr/">Atgriezties dziesmu grāmatā</a>
+<p class="muted">Parole tiek nosūtīta tieši Supabase drošajam autentifikācijas servisam. Neievadi to šeit, ja adrese nav raimondskancans-jpg.github.io/digdzgr/paroles-atjaunosana.html.</p>
+</main>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SUPABASE_URL = 'https://fljyxjwkxkmizqwkeugw.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_9Rd-wO3ANdSFaTDiwYPxeA_LJRX90R0';
+const REDIRECT_URL = 'https://raimondskancans-jpg.github.io/digdzgr/paroles-atjaunosana.html';
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce'}});
+const $ = id => document.getElementById(id);
+function message(text,kind='err'){const el=$('status');el.textContent=text;el.className='status show '+kind;}
+function showChange(){ $('request').classList.add('hide'); $('change').classList.remove('hide'); $('intro').textContent='Atjaunošanas saite ir apstiprināta. Ievadi un saglabā jauno paroli.'; }
+function showRequest(){ $('change').classList.add('hide'); $('request').classList.remove('hide'); }
+$('send').addEventListener('click',async()=>{
+ const email=$('email').value.trim(); if(!email){message('Ievadi sava Supabase konta e-pasta adresi.');return;}
+ $('send').disabled=true;
+ try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:REDIRECT_URL});if(error)throw error;message('Paroles atjaunošanas vēstule nosūtīta. Atver jaunāko Supabase e-pastu un nospied tajā saiti. Pēc saites atvēršanas šajā lapā parādīsies jaunās paroles lauki.','ok');}
+ catch(e){message('Neizdevās nosūtīt vēstuli: '+(e.message||String(e)));}
+ finally{$('send').disabled=false;}
+});
+$('save').addEventListener('click',async()=>{
+ const p=$('password').value, c=$('confirm').value;
+ if(p.length<8){message('Parolei jābūt vismaz 8 simbolus garai.');return;}
+ if(p!==c){message('Paroles nesakrīt. Ievadi tās vēlreiz.');return;}
+ $('save').disabled=true;
+ try{const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Atjaunošanas sesija nav atrasta. Pieprasi jaunu paroles atjaunošanas vēstuli.');
+ const {error}=await sb.auth.updateUser({password:p});if(error)throw error;
+ message('Parole veiksmīgi nomainīta. Tagad vari aizvērt šo lapu un atgriezties dziesmu grāmatā.','ok');
+ $('change').classList.add('hide'); $('intro').textContent='Paroles maiņa pabeigta.';
+ }catch(e){message('Paroli neizdevās nomainīt: '+(e.message||String(e)));}
+ finally{$('save').disabled=false;}
+});
+async function init(){
+ const url=new URL(location.href);const hash=new URLSearchParams(location.hash.slice(1));
+ const err=hash.get('error_description')||url.searchParams.get('error_description');
+ const errCode=hash.get('error_code')||url.searchParams.get('error_code');
+ if(err||errCode){showRequest();message('Atjaunošanas saite nav derīga vai tās termiņš beidzies ('+(errCode||'kļūda')+'). Pieprasi jaunu saiti šajā lapā.');return;}
+ try{
+  const code=url.searchParams.get('code');
+  if(code){const {error}=await sb.auth.exchangeCodeForSession(code);if(error)throw error;}
+  else if(hash.get('access_token')&&hash.get('refresh_token')){const {error}=await sb.auth.setSession({access_token:hash.get('access_token'),refresh_token:hash.get('refresh_token')});if(error)throw error;}
+  const {data:{session}}=await sb.auth.getSession();
+  const isRecovery=hash.get('type')==='recovery'||url.searchParams.get('type')==='recovery'||!!code;
+  if(session&&isRecovery){showChange();history.replaceState(null,'',REDIRECT_URL);}
+  else if(!session){showRequest();}
+  sb.auth.onAuthStateChange((event,sessionNow)=>{if(event==='PASSWORD_RECOVERY'&&sessionNow)showChange();});
+ }catch(e){showRequest();message('Neizdevās apstiprināt atjaunošanas saiti: '+(e.message||String(e))+'. Pieprasi jaunu saiti.');}
+}
+init();
+</script>
+</body>
+</html>
