@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Mana dziesmu grāmata — TV</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#000;color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
+#waiting{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:3vh 4vw;gap:2vh}
+.brand{font-size:clamp(22px,3vw,42px);font-weight:700;letter-spacing:.04em}.hint{font-size:clamp(17px,2vw,28px);opacity:.82}.qr-wrap{background:#fff;padding:18px;border-radius:12px;width:min(34vh,34vw,310px);height:min(34vh,34vw,310px);min-width:210px;min-height:210px;display:grid;place-items:center}.qr-wrap img,.qr-wrap canvas{max-width:100%;max-height:100%}.room{font-size:clamp(14px,1.4vw,20px);opacity:.65;letter-spacing:.15em}.url{font-size:clamp(11px,1vw,15px);opacity:.55;overflow-wrap:anywhere;max-width:90vw}
+#screen{display:none;width:100%;height:100%;padding:5vh 6vw;flex-direction:column;align-items:center;overflow:hidden}#songTitle{font-size:clamp(24px,3.2vw,48px);font-weight:700;text-align:center;margin:0 0 3vh;flex:none}#lyricsViewport{width:100%;height:100%;overflow:hidden;position:relative}#lyrics{white-space:pre-wrap;text-align:center;font-size:clamp(30px,4.2vw,64px);line-height:1.45;overflow-wrap:anywhere;will-change:transform;padding-bottom:8vh}
+#footer{position:fixed;bottom:1.4vh;right:2vw;font-size:12px;opacity:.22}#error{display:none;color:#ffb4b4;font-size:clamp(14px,1.5vw,20px);max-width:80vw;text-align:center}
+</style>
+</head>
+<body>
+<section id="waiting">
+  <div class="brand">MANA DZIESMU GRĀMATA</div>
+  <div class="hint">Lai pārraidītu dziesmas vārdus, noskenē šo QR kodu ar telefonu</div>
+  <div class="qr-wrap" id="qr"><span style="color:#222">Veido QR kodu…</span></div>
+  <div class="room" id="roomLabel"></div>
+  <div class="url" id="phoneUrl"></div>
+  <div class="hint" id="waitStatus">Gaidām telefona pieslēgumu…</div>
+  <div id="error"></div>
+</section>
+<main id="screen">
+  <h1 id="songTitle">Mana dziesmu grāmata</h1>
+  <div id="lyricsViewport"><div id="lyrics"></div></div>
+</main>
+<div id="footer">TV režīms · Mana dziesmu grāmata</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getDatabase, ref, set, onValue, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js';
+
+const config={
+ apiKey:'AIzaSyA5AxDnEhA3kYFuTxscoQj0AC9lLKO-nRs',
+ authDomain:'digitala-dziesmu-gramata.firebaseapp.com',
+ databaseURL:'https://digitala-dziesmu-gramata-default-rtdb.europe-west1.firebasedatabase.app',
+ projectId:'digitala-dziesmu-gramata',
+ appId:'1:312876098365:web:1c0dba179b3996c7409b54'
+};
+const mainUrl='https://raimondskancans-jpg.github.io/digdzgr/';
+const $=id=>document.getElementById(id);
+const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function makeCode(){let s='';for(let i=0;i<6;i++)s+=chars[Math.floor(Math.random()*chars.length)];return s;}
+let frame=0,last=0,position=0,speed=6,running=false,lastTitle=null,lastLyrics=null,lastControl='';
+function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}
+function tick(t){if(!running){stop();return;}const box=$('lyricsViewport'),el=$('lyrics');if(last){position+=speed*Math.min(50,t-last)/1000;const max=Math.max(0,el.scrollHeight-box.clientHeight);if(position>=max){position=max;running=false;}
+ el.style.transform=`translate3d(0,${-position}px,0)`;}last=t;if(running)frame=requestAnimationFrame(tick);else stop();}
+function applyScroll(c){if(!c)return;if(Number.isFinite(Number(c.fontSize)))$('lyrics').style.fontSize=`${Math.max(28,Math.min(96,Number(c.fontSize)))}px`;if(Number.isFinite(Number(c.speed)))speed=Math.max(1,Math.min(30,Number(c.speed)));if(typeof c.running==='boolean'){running=c.running;stop();if(running)frame=requestAnimationFrame(tick);}}
+function showSong(data){if(!data)return;const title=data.title||'Mana dziesmu grāmata';const lyrics=data.lyrics||'';if(lyrics.trim()){$('songTitle').textContent=title;$('lyrics').textContent=lyrics;$('waiting').style.display='none';$('screen').style.display='flex';position=0;$('lyrics').style.transform='translate3d(0,0,0)';stop();running=false;}else{$('screen').style.display='none';$('waiting').style.display='flex';$('waitStatus').textContent='Savienojums izveidots. Telefonā izvēlies dziesmu un nospied “Pārraidīt uz TV”.';}}
+async function start(){try{
+ const app=initializeApp(config,'songbook-tv-receiver');const auth=getAuth(app);await signInAnonymously(auth);const db=getDatabase(app);const code=makeCode();
+ const phoneLink=mainUrl+'?room='+encodeURIComponent(code)+'&mode=sender';
+ $('roomLabel').textContent='SAVIENOJUMA KODS: '+code;$('phoneUrl').textContent=phoneLink;
+ if(window.QRCode){$('qr').innerHTML='';new QRCode($('qr'),{text:phoneLink,width:280,height:280,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});}else{$('qr').innerHTML='<span style="color:#222">QR kods nav pieejams</span>';}
+ $('waitStatus').textContent='Gaidām telefona pieslēgumu…';
+ await set(ref(db,'rooms/'+code),{title:'Mana dziesmu grāmata',lyrics:'',createdAt:serverTimestamp()});
+ onValue(ref(db,'rooms/'+code),snap=>{const data=snap.val();if(!data)return;if(data.title!==lastTitle||data.lyrics!==lastLyrics){lastTitle=data.title;lastLyrics=data.lyrics;showSong(data);}const control=JSON.stringify(data.scrollControl||{});if(control!==lastControl){lastControl=control;if(data.scrollControl)applyScroll(data.scrollControl);}});
+ }catch(err){console.error(err);$('error').style.display='block';$('error').textContent='Neizdevās izveidot TV savienojumu. Pārbaudi interneta pieslēgumu un Firebase piekļuves iestatījumus. '+(err?.message||'');$('waitStatus').textContent='Savienojuma kļūda';}}
+start();
+</script>
+</body>
+</html>
