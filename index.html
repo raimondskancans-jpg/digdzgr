@@ -8611,7 +8611,7 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
       }
     };
 
-    const DEFAULT_SEARCH_CATEGORIES = ['Tautasdziesmas','Valši','Polkas','Jāņu dziesmas','Romantiskās','Ātrās','Lēnās','Kopdziedāšanai','Kāzām','Jautrās'];
+    const DEFAULT_SEARCH_CATEGORIES = ['Tautasdziesmas','Valši','Polkas','Jāņu dziesmas','Romantiskās','Ātrās','Lēnās','Kopdziedāšanai','Kāzām','Jautrās','Dzeņa dziesmas'];
     let searchCategories = DEFAULT_SEARCH_CATEGORIES.slice();
     let playlistLinks = {
       spotify: 'https://open.spotify.com/playlist/7egpwKSpvxeewOPq04s4dd',
@@ -8712,6 +8712,9 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
         migrated.searchCategories = Array.isArray(migrated.searchCategories)
           ? migrated.searchCategories.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim())
           : DEFAULT_SEARCH_CATEGORIES.slice();
+        if (!migrated.searchCategories.some(v => normalizeSearchText(v) === 'dzena dziesmas')) {
+          migrated.searchCategories.push('Dzeņa dziesmas');
+        }
         migrated.playlistLinks = {
           spotify: (migrated.playlistLinks && typeof migrated.playlistLinks.spotify === 'string' && migrated.playlistLinks.spotify.trim())
             ? migrated.playlistLinks.spotify.trim()
@@ -8734,9 +8737,13 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
           list: Array.isArray(state.list) ? cloneSongbookData(state.list) : [],
           data: normalizeSongbookData(state.data),
           history: Array.isArray(state.history) ? cloneSongbookData(state.history) : [],
-          searchCategories: Array.isArray(state.searchCategories)
-            ? state.searchCategories.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim())
-            : DEFAULT_SEARCH_CATEGORIES.slice(),
+          searchCategories: (() => {
+            const categories = Array.isArray(state.searchCategories)
+              ? state.searchCategories.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim())
+              : DEFAULT_SEARCH_CATEGORIES.slice();
+            if (!categories.some(v => normalizeSearchText(v) === 'dzena dziesmas')) categories.push('Dzeņa dziesmas');
+            return categories;
+          })(),
           profile: normalizeProfileData(state.profile)
         };
       }
@@ -9857,6 +9864,7 @@ function getNextAvailableId() {
           : (songsData[currentSongId] ? cloneSongbookData(songsData[currentSongId]) : {});
         const oldNum = oldSongItem ? oldSongItem.id : currentSongId;
         const oldTitle = oldSongItem ? oldSongItem.title : '';
+        const oldAutoCategories = getSongAutoCategories({ id: oldNum, title: oldTitle }, oldSong);
         const oldLyrics = oldSong.lyrics || '';
         const oldHistory = oldSong.history || '';
         const oldYt = oldSong.yt || '';
@@ -9934,7 +9942,15 @@ function getNextAvailableId() {
         const ytChange = historyValueBlock('YouTube', oldYt, ytVal);
         const spChange = historyValueBlock('Spotify', oldSp, spVal);
         const krChange = historyValueBlock('Karaoke', oldKr, krVal);
-        [numChange,titleChange,lyricsChange,historyChange,ytChange,spChange,krChange].forEach(x => { if (x) changedCount++; });
+        const newAutoCategories = getSongAutoCategories({ id: newNum, title: newTitle }, songsData[currentSongId]);
+        const oldCategoryKeys = new Set(oldAutoCategories.map(normalizeSearchText));
+        const newCategoryKeys = new Set(newAutoCategories.map(normalizeSearchText));
+        const addedCategories = newAutoCategories.filter(v => !oldCategoryKeys.has(normalizeSearchText(v)));
+        const removedCategories = oldAutoCategories.filter(v => !newCategoryKeys.has(normalizeSearchText(v)));
+        const categoryChange = (addedCategories.length || removedCategories.length)
+          ? `<div style="margin:10px 0;padding:9px;border:1px solid #cbd5e1;border-radius:8px;"><b>Automātisko kategoriju izmaiņas</b><br><span style="color:#166534;">Pievienotas: ${escapeHistoryHtml(addedCategories.join(', ') || 'nav')}</span><br><span style="color:#b91c1c;">Noņemtas: ${escapeHistoryHtml(removedCategories.join(', ') || 'nav')}</span></div>`
+          : '';
+        [numChange,titleChange,lyricsChange,historyChange,ytChange,spChange,krChange,categoryChange].forEach(x => { if (x) changedCount++; });
         const changedLabels = [];
         if (numChange) changedLabels.push('Numurs');
         if (titleChange) changedLabels.push('Nosaukums');
@@ -9943,8 +9959,9 @@ function getNextAvailableId() {
         if (ytChange) changedLabels.push('YouTube');
         if (spChange) changedLabels.push('Spotify');
         if (krChange) changedLabels.push('Karaoke');
+        if (categoryChange) changedLabels.push('Kategorijas');
         detailsSummary += changedCount
-          ? `<div style="margin:6px 0 4px;"><b>Mainītie lauki (${changedCount}):</b></div>${numChange}${titleChange}${lyricsChange}${historyChange}${ytChange}${spChange}${krChange}`
+          ? `<div style="margin:6px 0 4px;"><b>Mainītie lauki (${changedCount}):</b></div>${numChange}${titleChange}${lyricsChange}${historyChange}${ytChange}${spChange}${krChange}${categoryChange}`
           : `<div style="margin-top:6px;">Izmaiņas laukos nav konstatētas.</div>`;
         const historyActionText = changedCount
           ? `Saglabāta dziesma: #${currentSongId} ${newTitle} — mainīts: ${changedLabels.join(', ')}`
@@ -10235,13 +10252,20 @@ function getNextAvailableId() {
       // Tikai mainām pašreizējo JavaScript stāvokli. Šeit NEIZSAUCAM
       // saveSongbookState()/localStorage, jo pilnais dziesmu grāmatas JSON
       // ir pārāk liels telefona pārlūka kvotai.
+      const previousLinks = { ...playlistLinks };
       playlistLinks = {
         spotify: spotify || playlistLinks.spotify || 'https://open.spotify.com/playlist/7egpwKSpvxeewOPq04s4dd',
         youtube: youtube || playlistLinks.youtube || 'https://youtube.com/playlist?list=PLe5NQ5pz6s1s&si=6Zxqpadh3dBYTW1Y',
         karaoke: karaoke || playlistLinks.karaoke || 'https://youtube.com/playlist?list=PLPMLNPcUJbZk&si=g-Ee0UW-cIjcK6wD'
       };
-      logUserAction('Mainītas kopīgo atskaņošanas sarakstu saites',
-        `Spotify: ${playlistLinks.spotify || 'nav norādīta'}; YouTube: ${playlistLinks.youtube || 'nav norādīta'}; Karaoke: ${playlistLinks.karaoke || 'nav norādīta'}`);
+      const linkChanges = ['spotify','youtube','karaoke'].filter(key => (previousLinks[key] || '') !== (playlistLinks[key] || ''));
+      if (linkChanges.length) {
+        const labels = { spotify: 'Spotify', youtube: 'YouTube', karaoke: 'Karaoke' };
+        const detail = linkChanges.map(key =>
+          `<div style="margin:6px 0;"><b>${labels[key]}</b><br><span style="color:#b91c1c;">Iepriekš: ${escapeHistoryHtml(previousLinks[key] || 'nav norādīta')}</span><br><span style="color:#166534;">Tagad: ${escapeHistoryHtml(playlistLinks[key] || 'nav norādīta')}</span></div>`
+        ).join('');
+        logUserAction('Mainītas kopīgo atskaņošanas sarakstu saites', detail);
+      }
 
       // Saglabājam izmaiņas jaunā HTML failā, nevis lielajā localStorage ierakstā.
       const exported = exportDataFileNow(false, true);
@@ -10272,10 +10296,19 @@ function getNextAvailableId() {
       const editor = document.getElementById('searchCategoriesEditor');
       const next = editor ? editor.value.split(/\r?\n/).map(v => v.trim()).filter(Boolean) : [];
       const unique = [...new Map(next.map(v => [normalizeSearchText(v), v])).values()];
+      if (!unique.some(v => normalizeSearchText(v) === 'dzena dziesmas')) unique.push('Dzeņa dziesmas');
       if (!unique.length) { alert('Atstāj vismaz vienu meklēšanas kategoriju.'); return; }
       try {
+        const previousCategories = searchCategories.slice();
+        const previousKeys = new Set(previousCategories.map(normalizeSearchText));
+        const nextKeys = new Set(unique.map(normalizeSearchText));
+        const added = unique.filter(v => !previousKeys.has(normalizeSearchText(v)));
+        const removed = previousCategories.filter(v => !nextKeys.has(normalizeSearchText(v)));
         searchCategories = unique;
-        logUserAction('Mainītas meklēšanas kategorijas', unique.join(', '));
+        if (added.length || removed.length) {
+          logUserAction('Mainītas meklēšanas kategorijas',
+            `<div><b>Pievienotas:</b> ${escapeHistoryHtml(added.join(', ') || 'nav')}</div><div><b>Noņemtas:</b> ${escapeHistoryHtml(removed.join(', ') || 'nav')}</div>`);
+        }
         // Kategorijas un vēsturi saglabājam jaunā HTML failā. Pilnais
         // localStorage ieraksts 6,4 MB dziesmu grāmatai pārsniedz Android kvotu.
         const exported = exportDataFileNow(false, true);
@@ -10369,6 +10402,47 @@ function getNextAvailableId() {
       renderSearchResults(results);
     }
 
+    // Īpašā kategorija balstās tikai uz skaidri norādītu izpildītāja informāciju,
+    // nevis uz vārda "Dzenis" nejaušu parādīšanos dziesmas tekstā vai avotos.
+    // Īpašā kategorija balstās tikai uz skaidri norādītu izpildītāja informāciju,
+    // nevis uz vārda "Dzenis" nejaušu parādīšanos dziesmas tekstā vai avotos.
+    // Īpašā kategorija balstās tikai uz skaidri norādītu izpildītāja informāciju,
+    // nevis uz vārda "Dzenis" nejaušu parādīšanos dziesmas tekstā vai avotos.
+    function isDzenisPerformerRecord(data) {
+      const info = String((data && data.history) || '');
+      const performerName = /Ilmārs\s+Dzenis|Ilmāra\s+Dzeņa/i;
+      const performerSection = info.match(/(?:POPULĀRĀKIE\s+IZPILDĪTĀJI|POPULĀRĀKIE\s+IZPILDĪTĀJI\s+UN\s+VERSIJAS)([\s\S]*?)(?=\n\s*[A-ZĀČĒĢĪĶĻŅŠŪŽ][A-ZĀČĒĢĪĶĻŅŠŪŽ /&()–—-]{4,}\s*(?:\n|$)|$)/i);
+      if (performerSection && performerName.test(performerSection[1])) return true;
+
+      const lines = info.split(/\r?\n/);
+      return lines.some(line => {
+        if (!performerName.test(line)) return false;
+        return /^\s*(?:[-•*]\s*)?(?:(?:Pazīstam|Zinām|Galven|Cit|Kopīg)\w*\s+)?izpildītāj/i.test(line) ||
+          /^\s*[-•*]\s*Ilmārs\s+Dzenis\b/i.test(line) ||
+          /Ilmāra\s+Dzeņa\s+(?:un\s+.{1,60}\s+)?izpildījumā|Ilmāra\s+Dzeņa\s+izpildītā/i.test(line);
+      });
+    }
+
+    function isPerformedByIlmarsDzenis(item) {
+      return isDzenisPerformerRecord(songsData[String(item.id)] || {});
+    }
+
+    // Aprēķina dziesmas automātiskās kategorijas no tās pašreizējiem datiem.
+    // Šo izmanto arī izmaiņu žurnāls, lai fiksētu kategorijas pāreju pēc rediģēšanas.
+    function getSongAutoCategories(item, record) {
+      const data = record && typeof record === 'object' ? record : {};
+      const values = Object.values(data).flatMap(value => Array.isArray(value) ? value : [value]);
+      const haystack = normalizeSearchText([item.id, item.title, ...values]
+        .filter(value => typeof value === 'string' || typeof value === 'number').join(' '));
+      return searchCategories.filter(category => {
+        if (normalizeSearchText(category) === 'dzena dziesmas') return isDzenisPerformerRecord(data);
+        return getCategorySearchTerms(category).some(term => {
+          const normalized = normalizeSearchText(term);
+          return normalized && haystack.includes(normalized);
+        });
+      });
+    }
+
     function filterTag(tagName) {
       const categoryKey = normalizeSearchText(tagName).trim();
       const terms = getCategorySearchTerms(tagName).map(normalizeSearchText);
@@ -10379,7 +10453,9 @@ function getNextAvailableId() {
 
       // Spotify/YouTube kategorijas meklē atslēgvārdu visā dziesmas informācijā,
       // bet rāda tikai dziesmas, kurām ir arī attiecīgā platformas individuālā saite.
+      const isDzenisCategory = categoryKey === 'dzena dziesmas';
       const list = getSearchSongs().filter(item => {
+        if (isDzenisCategory) return isPerformedByIlmarsDzenis(item);
         const haystack = musicPlatform
           ? getSongSearchIndex(item)
           : getSongCategoryIndex(item, activeSearchMode);
@@ -10581,7 +10657,118 @@ function getNextAvailableId() {
       document.getElementById('shareBoxText').innerText = "...";
       document.getElementById('shareActionBtn').style.display = 'none';
     };
-  </script>
+  
+
+    // ============================================================
+    // ANDROID / PĀRLŪKA POGA "ATPAKAĻ" — dziesmu grāmatas navigācija
+    // ============================================================
+    (function installSongbookBackNavigation() {
+      function visible(id) {
+        const el = document.getElementById(id);
+        if (!el) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      }
+
+      function currentPage() {
+        for (let i = 1; i <= 5; i++) {
+          if (visible('page' + i)) return i;
+        }
+        return 1;
+      }
+
+      function closeBackLayer() {
+        // Vispirms aizveram virsējos logus.
+        if (visible('historyModal')) { closeHistoryModal(); return true; }
+        if (visible('downloadModal')) { closeDownloadModal(); return true; }
+        if (visible('avatarModal')) { closeAvatarModal(); return true; }
+        if (visible('groupHostModal')) { closeGroupHostModal(); return true; }
+
+        // Administratora apakšizvēlnes aizveras pirms paša administratora loga.
+        if (visible('adminModal')) {
+          if (visible('searchCategoryAdminPanel')) {
+            document.getElementById('searchCategoryAdminPanel').style.display = 'none';
+            return true;
+          }
+          if (visible('adminDataPanel') || visible('adminSettingsPanel')) {
+            openAdminSubPanel('main');
+            return true;
+          }
+          closeAdminModal();
+          return true;
+        }
+
+        // Satura rādītāja atvērtā meklēšanas apakšizvēlne.
+        if (currentPage() === 3 && visible('searchSection3')) {
+          const backButton = document.querySelector('#searchSection3 [data-search-back]');
+          if (backButton) backButton.click();
+          else {
+            document.getElementById('searchSection3').style.display = 'none';
+            const bars = document.getElementById('searchBars3');
+            if (bars) bars.style.display = 'block';
+            const results = document.getElementById('searchResults3');
+            if (results) results.style.display = 'block';
+          }
+          return true;
+        }
+        return false;
+      }
+
+      const originalShowPage = showPage;
+      let navPage = currentPage();
+
+      // Sākuma ekrāns ir sākotnējais pārlūka vēstures punkts.
+      try {
+        history.replaceState({ songbookNavigation: true, page: navPage }, '', location.href);
+      } catch (e) {
+        console.warn('Neizdevās inicializēt dziesmu grāmatas navigāciju.', e);
+      }
+
+      showPage = function(pageNumber) {
+        const nextPage = Number(pageNumber);
+        originalShowPage(pageNumber);
+        if (Number.isInteger(nextPage) && nextPage >= 1 && nextPage <= 5 && nextPage !== navPage) {
+          navPage = nextPage;
+          try {
+            history.pushState({ songbookNavigation: true, page: navPage }, '', location.href);
+          } catch (e) {
+            console.warn('Neizdevās pievienot navigācijas vēstures punktu.', e);
+          }
+        }
+      };
+
+      window.addEventListener('popstate', function(event) {
+        const current = currentPage();
+
+        // Ja atvērts logs vai apakšizvēlne, aizveram to un atjaunojam
+        // pašreizējās lapas vēstures punktu, nevis pārejam uz citu ekrānu.
+        if (closeBackLayer()) {
+          navPage = current;
+          try {
+            history.pushState({ songbookNavigation: true, page: navPage }, '', location.href);
+          } catch (e) {}
+          return;
+        }
+
+        const target = event.state && event.state.songbookNavigation
+          ? Number(event.state.page) : NaN;
+        if (Number.isInteger(target) && target >= 1 && target <= 5) {
+          originalShowPage(target);
+          navPage = target;
+        }
+      });
+
+      // Tastatūras/Escape rezerves vadība; sākuma ekrānā pārlūka darbība netiek bloķēta.
+      window.addEventListener('keydown', function(event) {
+        if (event.key !== 'Escape' && event.key !== 'Backspace') return;
+        if (closeBackLayer()) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
+    })();
+
+</script>
 
 
 
