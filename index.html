@@ -8624,6 +8624,19 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
     let songsData = {};
     let actionHistoryLog = [];
 
+    function persistHistoryLog() {
+      // Vēsturei ir sava maza glabātuves atslēga. To nedrīkst piesaistīt
+      // vairāku megabaitu dziesmu datu saglabāšanai: Android pārlūkā tas
+      // var pārsniegt localStorage kvotu, lai gan vēsturi var saglabāt.
+      const key = getSongbookStorageKeys().log;
+      const value = JSON.stringify(actionHistoryLog.slice(0, 50));
+      localStorage.setItem(key, value);
+      if (localStorage.getItem(key) !== value) {
+        throw new Error('Vēstures ierakstu neizdevās pārbaudīt pēc saglabāšanas.');
+      }
+      return true;
+    }
+
     function logUserAction(actionText, detailsContent = "") {
       const timeStr = new Date().toLocaleTimeString('lv-LV');
       const dateStr = new Date().toLocaleDateString('lv-LV');
@@ -8634,21 +8647,24 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
       };
       actionHistoryLog.unshift(entry);
       if (actionHistoryLog.length > 50) actionHistoryLog.pop();
-      // Vēsture tiek ierakstīta kopā ar pilno stāvokli, lai neradītu dublētu glabātuvi.
+      try { persistHistoryLog(); }
+      catch (e) { console.warn('Izmaiņu vēsturi neizdevās saglabāt atsevišķi.', e); }
     }
 
     function clearHistoryLog() {
       if (!confirm("Vai tiešām vēlies neatgriezeniski notīrīt visu izmaiņu vēsturi šajā ierīcē?")) return;
+      const previousHistory = actionHistoryLog;
       try {
         actionHistoryLog = [];
-        // Vēstures notīrīšana ir īsta saglabājama darbība.
-        // Citādi vecā vēsture varētu atgriezties no iegultā HTML stāvokļa.
-        persistSongbookStateOrThrow();
+        // Saglabājam tikai tukšo vēstures masīvu, nepārrakstot visu dziesmu grāmatu.
+        // Tas novērš kvotas kļūdu lieliem HTML/dziesmu datu failiem Android ierīcēs.
+        persistHistoryLog();
         openHistoryVault();
         alert("✅ Izmaiņu vēsture ir notīrīta.");
       } catch (e) {
+        actionHistoryLog = previousHistory;
         console.error('Vēstures notīrīšanas kļūda:', e);
-        alert("❌ Izmaiņu vēsturi neizdevās notīrīt.");
+        alert("❌ Izmaiņu vēsturi neizdevās saglabāt ierīces glabātuvē. Dziesmu dati nav mainīti.");
       }
     }
 
@@ -8812,11 +8828,19 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
       let localState = null;
       let legacyState = null;
       let scopedHistory = null;
+      let hasScopedHistory = false;
 
       try {
         const rawLocal = localStorage.getItem(keys.state);
         if (rawLocal) localState = migrateSongbookState(JSON.parse(rawLocal));
-        scopedHistory = localStorage.getItem(keys.log);
+        const rawHistory = localStorage.getItem(keys.log);
+        if (rawHistory !== null) {
+          const parsedHistory = JSON.parse(rawHistory);
+          if (Array.isArray(parsedHistory)) {
+            scopedHistory = parsedHistory.slice(0, 50);
+            hasScopedHistory = true;
+          }
+        }
       } catch (e) {}
 
       // Vienreizēja pāreja no vecās kopīgās glabātuves. Pēc pārejas jaunā
@@ -8854,9 +8878,9 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
       if (chosenState) {
         savedSongsList = cloneSongbookData(chosenState.list) || [];
         songsData = normalizeSongbookData(chosenState.data);
-        actionHistoryLog = Array.isArray(chosenState.history)
-          ? cloneSongbookData(chosenState.history)
-          : [];
+        actionHistoryLog = hasScopedHistory
+          ? scopedHistory
+          : (Array.isArray(chosenState.history) ? cloneSongbookData(chosenState.history) : []);
         searchCategories = Array.isArray(chosenState.searchCategories) && chosenState.searchCategories.length
           ? chosenState.searchCategories.slice() : DEFAULT_SEARCH_CATEGORIES.slice();
         playlistLinks = {
@@ -8882,7 +8906,7 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
 
       savedSongsList = baseList;
       songsData = baseData;
-      actionHistoryLog = [];
+      actionHistoryLog = hasScopedHistory ? scopedHistory : [];
       searchCategories = DEFAULT_SEARCH_CATEGORIES.slice();
       playlistLinks = {
         spotify: 'https://open.spotify.com/playlist/7egpwKSpvxeewOPq04s4dd',
@@ -8909,7 +8933,6 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
         // Atbrīvojam tikai atkārtoti izveidojamas kopijas; galveno stāvokli neaiztiekam.
         try { localStorage.removeItem(keys.list); } catch (e) {}
         try { localStorage.removeItem(keys.data); } catch (e) {}
-        try { localStorage.removeItem(keys.log); } catch (e) {}
         try { return writeAndVerify(); }
         catch (firstError) {
           if (!firstError || (firstError.name !== 'QuotaExceededError' && firstError.name !== 'NS_ERROR_DOM_QUOTA_REACHED')) throw firstError;
@@ -8924,7 +8947,6 @@ stāsts ir par meiteni, kas jaunībā nopirkusi mazu mutes harmoniku, to norijus
           } catch (e) {}
           try { localStorage.removeItem(keys.list); } catch (e) {}
           try { localStorage.removeItem(keys.data); } catch (e) {}
-          try { localStorage.removeItem(keys.log); } catch (e) {}
           return writeAndVerify();
         }
       } catch (e) {
