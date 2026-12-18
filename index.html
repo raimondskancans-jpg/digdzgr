@@ -7831,6 +7831,7 @@ dziesma iekļauta latvijas simtgadei veidotajā bauskas kultūras centra dziesmu
     window.tvRoomCode = tvRoomCode;
     let tvFirebaseReadyPromise = null;
     let tvFirebaseDb = null;
+    let tvSenderUid = null;
     window.getTvFirebaseDb = () => tvFirebaseDb;
     let tvLyricsAreSent = false;
 
@@ -7848,8 +7849,25 @@ dziesma iekļauta latvijas simtgadei veidotajā bauskas kultūras centra dziesmu
             appId: '1:312876098365:web:1c0dba179b3996c7409b54'
           };
           const app = appMod.initializeApp(config, 'songbook-tv-sender');
-          await authMod.signInAnonymously(authMod.getAuth(app));
+          const auth = authMod.getAuth(app);
+          await authMod.signInAnonymously(auth);
+          tvSenderUid = auth.currentUser?.uid || null;
+          if (!tvSenderUid) throw new Error('Neizdevās noteikt telefona Firebase identitāti.');
+
           tvFirebaseDb = dbMod.getDatabase(app);
+          const roomRef = dbMod.ref(tvFirebaseDb, 'rooms/' + tvRoomCode);
+          const roomSnapshot = await dbMod.get(roomRef);
+          if (!roomSnapshot.exists()) throw new Error('TV telpa nav atrasta. Atsvaidzini TV ekrānu un noskenē jauno QR kodu.');
+
+          // Pirmais telefons, kas pieslēdzas ar TV QR kodu, iegūst šīs telpas nosūtītāja tiesības.
+          // Transaction neļauj diviem telefoniem vienlaikus pārņemt vienu TV telpu.
+          const writerRef = dbMod.ref(tvFirebaseDb, 'rooms/' + tvRoomCode + '/writerUid');
+          const claim = await dbMod.runTransaction(writerRef, currentUid => {
+            return currentUid == null ? tvSenderUid : currentUid;
+          });
+          if (!claim.committed || claim.snapshot.val() !== tvSenderUid) {
+            throw new Error('Šo TV telpu jau pārvalda cits telefons. Atsvaidzini TV ekrānu un izmanto jauno QR kodu.');
+          }
           return { ...dbMod };
         })();
       }
@@ -9270,6 +9288,7 @@ function getNextAvailableId() {
     let groupFirebasePromise = null;
     let groupFirebaseDb = null;
     let groupFirebaseModules = null;
+    let groupHostUid = null;
     let groupActiveCode = null;
     let groupHostSessionActive = false;
     // Rakstīšanas rinda novērš situāciju, kad ātras dziesmu maiņas
@@ -9292,7 +9311,10 @@ function getNextAvailableId() {
           let app;
           try { app = appMod.getApp('songbook-group-host'); }
           catch (_) { app = appMod.initializeApp(config, 'songbook-group-host'); }
-          await authMod.signInAnonymously(authMod.getAuth(app));
+          const auth = authMod.getAuth(app);
+          await authMod.signInAnonymously(auth);
+          groupHostUid = auth.currentUser?.uid || null;
+          if (!groupHostUid) throw new Error('Neizdevās noteikt kopdziedāšanas vadītāja Firebase identitāti.');
           groupFirebaseDb = dbMod.getDatabase(app);
           groupFirebaseModules = dbMod;
           return dbMod;
@@ -9303,7 +9325,7 @@ function getNextAvailableId() {
 
     function makeGroupRoomCode() {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      const bytes = new Uint8Array(6);
+      const bytes = new Uint8Array(10);
       crypto.getRandomValues(bytes);
       return Array.from(bytes, b => chars[b % chars.length]).join('');
     }
@@ -9367,6 +9389,7 @@ function getNextAvailableId() {
         const code = makeGroupRoomCode();
         const roomRef = db.ref(groupFirebaseDb, 'groupRooms/' + code);
         await db.set(roomRef, {
+          hostUid: groupHostUid,
           active: true,
           title: 'Gaidām vadītāja izvēlēto dziesmu',
           lyrics: '',
