@@ -44,7 +44,7 @@ h1{font-size:clamp(22px,3.5vw,48px);margin:0 0 1vh;max-width:100%;overflow-wrap:
   <section id="setup">
     <p>Noskenē QR kodu ar telefona kameru.</p>
     <img id="qr" alt="Savienojuma QR kods" hidden>
-    <p id="setupmsg">Diagnostika: inicializē Firebase…</p>
+    <p id="setupmsg">Veido savienojumu…</p>
     <small id="room"></small>
   </section>
 
@@ -206,19 +206,19 @@ document.addEventListener("click",event=>{
   if(event.target.closest("#fontMinus")){changeControl({fontSize:fontSize-4});return;}
 });
 
-let diagnosticStage="Firebase lietotnes inicializācija";
+let diagnosticStage="Firebase inicializācija";
 try{
   const app=initializeApp(firebaseConfig,"songbook-tv-receiver");
-  diagnosticStage="Firebase lietotnes inicializācija";
+  diagnosticStage="Anonīmā autentifikācija";
   const auth=getAuth(app);
-  diagnosticStage="Anonīmā autorizācija";
   const credential=await signInAnonymously(auth);
-  const tvUid=credential.user?.uid || auth.currentUser?.uid;
-  if(!tvUid) throw new Error("Anonīmā autorizācija neatgrieza lietotāja UID.");
+  const tvUid=credential.user?.uid||auth.currentUser?.uid;
+  if(!tvUid) throw new Error("Firebase nepiegādāja TV lietotāja UID.");
+
   diagnosticStage="Datubāzes pieslēgšana";
   db=getDatabase(app);
 
-  diagnosticStage="Jaunas TV telpas izveide (rooms)";
+  diagnosticStage="TV istabas izveide (rooms)";
   const roomRef=push(ref(db,"rooms"));
   await set(roomRef,{
     tvUid,
@@ -236,7 +236,7 @@ try{
   $("setupmsg").textContent="Atver telefona kameru un noskenē QR kodu.";
   $("room").textContent="TV telpas kods: "+room;
 
-  diagnosticStage="Klausīšanās uz TV telpas izmaiņām";
+  diagnosticStage="TV istabas datu nolasīšana";
   onValue(ref(db,"rooms/"+room),snapshot=>{
     const data=snapshot.val();
     if(!data) return;
@@ -268,29 +268,24 @@ try{
     }
     $("status").textContent=active?"Savienots — teksts atjaunojas automātiski":"Gaidām dziesmu no telefona…";
   },error=>{
-    diagnosticStage="TV telpas lasīšana";
-    showDiagnosticError(error);
+    diagnosticStage="TV istabas datu nolasīšana";
+    throw error;
   });
 
-  diagnosticStage="TV ritināšanas vadības klausīšanās";
+  diagnosticStage="TV ritināšanas vadības nolasīšana";
   onValue(ref(db,"rooms/"+room+"/scrollControl"),snapshot=>{
     applyControl(snapshot.val());
   },error=>{
-    diagnosticStage="Ritināšanas vadības lasīšana";
-    showDiagnosticError(error);
+    diagnosticStage="TV ritināšanas vadības nolasīšana";
+    $("setupmsg").textContent="Kļūda posmā: "+diagnosticStage+"\n"+(error.code||"")+"\n"+(error.message||error);
+    $("status").textContent="Firebase piekļuve noraidīta.";
   });
 
 }catch(error){
-  showDiagnosticError(error);
-}
-
-function showDiagnosticError(error){
-  console.error("TV Firebase diagnostika", {stage:diagnosticStage, code:error?.code, message:error?.message, error});
-  const code=error?.code || "nav norādīts";
-  const message=error?.message || String(error);
-  $("setupmsg").textContent="KĻŪDA posmā: "+diagnosticStage+". Firebase kods: "+code+". Ziņojums: "+message;
-  $("status").textContent="TV savienojums neizdevās — apskati kļūdas posmu un kodu.";
-  $("room").textContent="Diagnostika: "+diagnosticStage+" | "+code;
+  const code=error.code||"";
+  $("setupmsg").textContent="Kļūda posmā: "+diagnosticStage+"\n"+code+"\n"+(error.message||error);
+  $("status").textContent="Pārbaudi interneta savienojumu un Firebase.";
+  console.error("TV Firebase diagnostika",diagnosticStage,error);
 }
 </script>
 </body>
