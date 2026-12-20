@@ -55,9 +55,9 @@ h1{font-size:clamp(22px,3.5vw,48px);margin:0 0 1vh;max-width:100%;overflow-wrap:
   </div>
 
   <div class="tv-controls" id="scrollControls" aria-label="TV teksta ritināšana">
-    <button type="button" data-speed="0.4" aria-label="Zaķis — 0,40" title="Zaķis 0,40" aria-pressed="false">🐇</button>
-    <button type="button" data-speed="0.1" aria-label="Bruņurupucis — 0,10" title="Bruņurupucis 0,10" aria-pressed="true">🐢</button>
-    <button type="button" data-speed="0.05" aria-label="Gliemezis — 0,05" title="Gliemezis 0,05" aria-pressed="false">🐌</button>
+    <button type="button" data-speed="12" aria-label="Zaķis — 12 px/s" title="Zaķis 12 px/s" aria-pressed="false">🐇</button>
+    <button type="button" data-speed="6" aria-label="Bruņurupucis — 6 px/s" title="Bruņurupucis 6 px/s" aria-pressed="true">🐢</button>
+    <button type="button" data-speed="3" aria-label="Gliemezis — 3 px/s" title="Gliemezis 3 px/s" aria-pressed="false">🐌</button>
     <span id="scrollStatus">PAUZE</span>
     <button type="button" id="pause" aria-label="Turpināt ritināšanu" title="Turpināt ritināšanu">▶</button>
   </div>
@@ -78,8 +78,8 @@ const firebaseConfig = {
   appId:"1:312876098365:web:1c0dba179b3996c7409b54"
 };
 const $ = id => document.getElementById(id);
-const speedLabels = {"0.4":"ZAĶIS","0.1":"BRUŅURUPUCIS","0.05":"GLIEMEZIS"};
-const validSpeeds = [0.4,0.1,0.05];
+const speedLabels = {"12":"ZAĶIS","6":"BRUŅURUPUCIS","3":"GLIEMEZIS"};
+const validSpeeds = [12,6,3];
 const clientId = (crypto.randomUUID ? crypto.randomUUID() : "tv-"+Date.now()+"-"+Math.random().toString(36).slice(2));
 
 let db = null;
@@ -87,7 +87,7 @@ let room = "";
 let diagnosticStage = "Firebase inicializācija";
 let tvUid = "";
 let active = false;
-let speed = 0.1;
+let speed = 6;
 let running = false;
 let fontSize = 56;
 let frame = 0;
@@ -136,7 +136,7 @@ function tick(timestamp){
     const dt=Math.min(60,timestamp-previousTime);
     const max=Math.max(0,el.scrollHeight-el.clientHeight);
     if(el.scrollTop<max-1){
-      const movement=speed*60*dt/1000+pixelRemainder;
+      const movement=speed*dt/1000+pixelRemainder;
       const wholePixels=Math.floor(movement);
       pixelRemainder=movement-wholePixels;
       if(wholePixels>0) el.scrollTop=Math.min(max,el.scrollTop+wholePixels);
