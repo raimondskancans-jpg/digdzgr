@@ -159,8 +159,9 @@ async function start() {
 
     const app = appMod.initializeApp(config, 'songbook-tv-receiver');
     const auth = authMod.getAuth(app);
-    await authMod.signInAnonymously(auth);
-
+    const credential = await authMod.signInAnonymously(auth);
+const tvUid = credential.user?.uid;
+if (!tvUid) throw new Error('Neizdevās noteikt TV Firebase identitāti.');
     const db = dbMod.getDatabase(app);
     const code = makeCode();
     const phoneLink = mainUrl + '?room=' + encodeURIComponent(code) + '&mode=sender';
