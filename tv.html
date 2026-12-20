@@ -157,22 +157,23 @@ async function start() {
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js')
     ]);
 
-    const app = appMod.initializeApp(config, 'songbook-tv-receiver');
+     const app = appMod.initializeApp(config, 'songbook-tv-receiver');
 const auth = authMod.getAuth(app);
 const credential = await authMod.signInAnonymously(auth);
 const tvUid = credential.user?.uid;
 if (!tvUid) throw new Error('Neizdevās noteikt TV Firebase identitāti.');
+
 const db = dbMod.getDatabase(app);
-    const code = makeCode();
-    const phoneLink = mainUrl + '?room=' + encodeURIComponent(code) + '&mode=sender';
+const code = makeCode();
+const phoneLink = mainUrl + '?room=' + encodeURIComponent(code) + '&mode=sender';
 
-    /* Vispirms izveidojam istabu datubāzē. Tikai pēc tam rādām QR. */
-    await dbMod.set(dbMod.ref(db, 'rooms/' + code), {
-      title: 'Mana dziesmu grāmata',
-      lyrics: '',
-      createdAt: dbMod.serverTimestamp()
-    });
-
+/* Vispirms izveidojam istabu datubāzē. Tikai pēc tam rādām QR. */
+await dbMod.set(dbMod.ref(db, 'rooms/' + code), {
+  tvUid: tvUid,
+  title: 'Mana dziesmu grāmata',
+  lyrics: '',
+  createdAt: dbMod.serverTimestamp()
+});
     $('roomLabel').textContent = 'SAVIENOJUMA KODS: ' + code;
     $('phoneUrl').textContent = phoneLink;
     showQr(phoneLink);
