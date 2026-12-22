@@ -543,7 +543,8 @@
     .community-intro { font-size:12px; margin-bottom:9px; line-height:1.4; }
     .community-check { display:flex; gap:9px; align-items:flex-start; font-size:12px; line-height:1.4; margin:9px 0; }
     .community-check input { flex:0 0 auto; margin-top:2px; width:17px; height:17px; }
-    .community-action-btn { background:#7a121c; color:#fff; margin-top:8px; }
+    .community-action-btn { background:#7a121c; color:#fff; margin-top:8px; transition:background .2s ease,color .2s ease; }
+    .community-action-btn.community-approved-btn { background:#218838; color:#fff; box-shadow:0 3px 12px #21883844; }
     .community-secondary-btn,.community-admin-btn { width:100%; border:1px solid #7a121c; border-radius:10px; padding:10px; background:#fff; color:#7a121c; font-weight:700; margin-top:7px; font-size:12px; }
     #communityStatus { font-size:12px; line-height:1.4; margin-top:8px; overflow-wrap:anywhere; }
     #adminStatsModal { display:none; position:fixed; z-index:10020; inset:0; background:#0009; padding:12px; align-items:center; justify-content:center; }
@@ -10251,6 +10252,17 @@ function getNextAvailableId() {
   let pendingConsentChoice = null;
 
   const show = (id, yes) => { const el = $(id); if (el) el.hidden = !yes; };
+  const updateConsentButton = () => {
+    const button = $('communitySaveConsentBtn');
+    if (!button) return;
+    const hasSavedChoice = !!consent && typeof consent.analytics === 'boolean' && typeof consent.emailContact === 'boolean';
+    const matchesSavedChoice = hasSavedChoice &&
+      !!$('analyticsConsent')?.checked === consent.analytics &&
+      !!$('emailConsent')?.checked === consent.emailContact;
+    button.classList.toggle('community-approved-btn', !!matchesSavedChoice);
+    button.textContent = matchesSavedChoice ? '✓ Apstiprināts' : 'Apstiprināt piekrišanas izvēli';
+    button.title = matchesSavedChoice ? 'Piekrišanas izvēle ir saglabāta' : 'Saglabāt izvēlēto piekrišanu';
+  };
   const setControls = (preserveConsentChecks = false) => {
     const signed = !!currentUser;
     show('communityLoginBtn', !signed);
@@ -10265,6 +10277,7 @@ function getNextAvailableId() {
       if ($('analyticsConsent')) $('analyticsConsent').checked = !!consent?.analytics;
       if ($('emailConsent')) $('emailConsent').checked = !!consent?.emailContact;
     }
+    updateConsentButton();
   };
 
   async function initFirebase() {
@@ -10357,7 +10370,8 @@ function getNextAvailableId() {
       status('KĻŪDA — piekrišanu neizdevās saglabāt: ' + (e.message || e.code || e));
       throw e;
     } finally {
-      if (button) { button.disabled = false; button.textContent = 'Apstiprināt piekrišanas izvēli'; }
+      if (button) button.disabled = false;
+      updateConsentButton();
     }
   }
 
@@ -10534,6 +10548,8 @@ function getNextAvailableId() {
   $('communitySaveConsentBtn')?.addEventListener('click', async () => {
     try { await saveConsent(); } catch (e) { status('Neizdevās saglabāt izvēli: ' + (e.message || e.code || e)); }
   });
+  $('analyticsConsent')?.addEventListener('change', updateConsentButton);
+  $('emailConsent')?.addEventListener('change', updateConsentButton);
   $('communityWithdrawBtn')?.addEventListener('click', async () => {
     try { await withdrawAndDelete(); } catch (e) { status('Datu dzēšana neizdevās: ' + (e.message || e.code || e)); }
   });
