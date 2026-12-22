@@ -587,6 +587,7 @@
 
         <div id="adminSettingsPanel" class="admin-panel" style="display: none;">
           <button class="admin-back-action" onclick="openAdminSubPanel('main')">← Atpakaļ</button>
+          <button type="button" class="admin-action" id="adminStatsSettingsBtn" hidden>📊 Apmeklētāju statistika</button>
                       <button class="admin-action" onclick="openSearchCategoryAdmin()">🏷️ Pārvaldīt meklēšanas kategorijas</button>
           <button class="admin-action" onclick="openAccordionArchive()">🎼 Akordeona melodiju arhīvs</button>
           <section id="accordionArchivePanel" style="display:none;padding:10px 2px;">
@@ -728,7 +729,7 @@ Bet es staigāšu kā pa rudeni.
           <label class="community-check"><input type="checkbox" id="analyticsConsent"> Piekrītu apmeklējumu un dziesmu skatījumu statistikas uzskaitei.</label>
           <label class="community-check"><input type="checkbox" id="emailConsent"> Atsevišķi piekrītu izmantot manu e-pastu saziņai.</label>
           <button type="button" id="communityLoginBtn" class="community-action-btn">Turpināt ar Google</button>
-          <button type="button" id="communitySaveConsentBtn" class="community-action-btn" hidden>Saglabāt piekrišanas izvēli</button>
+          <button type="button" id="communitySaveConsentBtn" class="community-action-btn" hidden>Apstiprināt piekrišanas izvēli</button>
           <button type="button" id="communityWithdrawBtn" class="community-secondary-btn" hidden>Atsaukt piekrišanu un dzēst manus statistikas datus</button>
           <button type="button" id="communityLogoutBtn" class="community-secondary-btn" hidden>Izrakstīties</button>
           <div id="communityStatus" role="status" aria-live="polite"></div>
@@ -10236,17 +10237,22 @@ function getNextAvailableId() {
   let sessionRef = null, currentViewRef = null, lastTick = 0, activeSeconds = 0;
   let heartbeat = null, lastSongId = null, lastSongTitle = '';
   let adminRows = [];
+  let pendingConsentChoice = null;
 
   const show = (id, yes) => { const el = $(id); if (el) el.hidden = !yes; };
-  const setControls = () => {
+  const setControls = (preserveConsentChecks = false) => {
     const signed = !!currentUser;
     show('communityLoginBtn', !signed);
     show('communitySaveConsentBtn', signed);
     show('communityWithdrawBtn', signed && !!consent);
     show('communityLogoutBtn', signed);
-    show('adminStatsBtn', signed && currentUser.uid === ADMIN_UID);
-    if ($('analyticsConsent')) $('analyticsConsent').checked = !!consent?.analytics;
-    if ($('emailConsent')) $('emailConsent').checked = !!consent?.emailContact;
+    const isAdmin = signed && currentUser.uid === ADMIN_UID;
+    show('adminStatsBtn', isAdmin);
+    show('adminStatsSettingsBtn', isAdmin);
+    if (!preserveConsentChecks) {
+      if ($('analyticsConsent')) $('analyticsConsent').checked = !!consent?.analytics;
+      if ($('emailConsent')) $('emailConsent').checked = !!consent?.emailContact;
+    }
   };
 
   async function initFirebase() {
@@ -10275,7 +10281,7 @@ function getNextAvailableId() {
       } else {
         status('Dziesmu grāmatu vari lietot bez pieteikšanās.');
       }
-      setControls();
+      setControls(!!pendingConsentChoice);
     });
   }
 
@@ -10303,18 +10309,28 @@ function getNextAvailableId() {
     const old = consent || {};
     // Noteikumi prasa vispirms izdzēst datus un e-pastu, pirms attiecīgo piekrišanu izslēdz.
     await cleanExistingData(currentUser.uid, old.analytics === true && !analytics, old.emailContact === true && !emailContact);
+    if (old.analytics === true && !analytics) {
+      // Dzēšam vārdu, kamēr iepriekšējā statistikas piekrišana vēl ir aktīva.
+      const { remove } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
+      await remove(ref(db, `visitorStats/members/${currentUser.uid}/displayName`));
+    }
     await set(ref(db, `visitorStats/members/${currentUser.uid}/consent`), {
       analytics, emailContact, updatedAt: now()
     });
     if (analytics) {
-      await set(ref(db, `visitorStats/members/${currentUser.uid}/displayName`), String(currentUser.displayName || 'Google lietotājs').slice(0,100));
+      const tokenInfo = await currentUser.getIdTokenResult();
+      const googleName = typeof tokenInfo.claims.name === 'string' ? tokenInfo.claims.name : '';
+      if (googleName) {
+        await set(ref(db, `visitorStats/members/${currentUser.uid}/displayName`), googleName.slice(0,100));
+      }
     } else {
-      stopTracking();
+      await stopTracking();
     }
     if (emailContact && currentUser.email) {
       await set(ref(db, `visitorStats/members/${currentUser.uid}/email`), currentUser.email);
     }
     consent = { analytics, emailContact, updatedAt: now() };
+    pendingConsentChoice = null;
     if (analytics) startTracking();
     setControls();
     status('Piekrišanas izvēle saglabāta.');
@@ -10324,8 +10340,19 @@ function getNextAvailableId() {
     const authMod = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js');
     const provider = new authMod.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
+    const selectedBeforeLogin = {
+      analytics: !!$('analyticsConsent')?.checked,
+      emailContact: !!$('emailConsent')?.checked
+    };
     try {
-      await authMod.signInWithPopup(auth, provider);
+      const credential = await authMod.signInWithPopup(auth, provider);
+      // Saglabājam pirms pieteikšanās izdarītās atzīmes un gaidām skaidru apstiprinājumu.
+      currentUser = credential.user;
+      pendingConsentChoice = selectedBeforeLogin;
+      if ($('analyticsConsent')) $('analyticsConsent').checked = selectedBeforeLogin.analytics;
+      if ($('emailConsent')) $('emailConsent').checked = selectedBeforeLogin.emailContact;
+      setControls(true);
+      status('Pieteikšanās veiksmīga. Pārbaudi atzīmes un nospied “Apstiprināt piekrišanas izvēli”.');
     } catch (e) {
       if (['auth/popup-blocked','auth/cancelled-popup-request','auth/popup-closed-by-user'].includes(e.code)) {
         await authMod.signInWithRedirect(auth, provider);
@@ -10333,7 +10360,6 @@ function getNextAvailableId() {
       }
       throw e;
     }
-    await saveConsent();
   }
 
   async function signOut() {
@@ -10348,13 +10374,14 @@ function getNextAvailableId() {
     if (!confirm('Dzēst visus tavus statistikas ierakstus un atsaukt abas piekrišanas?')) return;
     stopTracking();
     await cleanExistingData(currentUser.uid, true, true);
-    const { ref, set } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
+    const { ref, set, remove } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
+    // Personīgo vārdu dzēšam pirms statistikas piekrišanas izslēgšanas,
+    // jo pašreizējie RTDB noteikumi vārda dzēšanu atļauj tikai aktīvas piekrišanas laikā.
+    await remove(ref(db, `visitorStats/members/${currentUser.uid}/displayName`));
+    await remove(ref(db, `visitorStats/members/${currentUser.uid}/email`));
     await set(ref(db, `visitorStats/members/${currentUser.uid}/consent`), {
       analytics: false, emailContact: false, updatedAt: now()
     });
-    const { remove } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
-    await remove(ref(db, `visitorStats/members/${currentUser.uid}/displayName`));
-    await remove(ref(db, `visitorStats/members/${currentUser.uid}/email`));
     consent = { analytics:false, emailContact:false, updatedAt:now() };
     setControls();
     status('Piekrišana atsaukta un tavi statistikas dati dzēsti.');
@@ -10486,10 +10513,13 @@ function getNextAvailableId() {
     try { await withdrawAndDelete(); } catch (e) { status('Datu dzēšana neizdevās: ' + (e.message || e.code || e)); }
   });
   $('communityLogoutBtn')?.addEventListener('click', () => signOut().catch(e=>status(e.message)));
-  $('adminStatsBtn')?.addEventListener('click', async () => {
+  const openAdminStats = async () => {
+    if (!currentUser || currentUser.uid !== ADMIN_UID) { status('Statistika pieejama tikai administratoram.'); return; }
     $('adminStatsModal').style.display='flex';
     try { await loadAdminStats(); } catch(e) { $('adminStatsSummary').textContent=e.message; }
-  });
+  };
+  $('adminStatsBtn')?.addEventListener('click', openAdminStats);
+  $('adminStatsSettingsBtn')?.addEventListener('click', openAdminStats);
   $('adminStatsRefresh')?.addEventListener('click', () => loadAdminStats().catch(e=>$('adminStatsSummary').textContent=e.message));
   $('adminStatsExport')?.addEventListener('click', exportCsv);
   $('adminStatsClose')?.addEventListener('click', () => $('adminStatsModal').style.display='none');
