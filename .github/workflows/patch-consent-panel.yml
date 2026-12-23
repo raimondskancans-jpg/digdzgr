@@ -1,0 +1,96 @@
+name: Apply consent panel update
+on:
+  push:
+    branches:
+      - community-consent-panel-cleanup
+    paths:
+      - .github/workflows/patch-consent-panel.yml
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: community-consent-panel-cleanup
+          fetch-depth: 0
+      - name: Patch community consent panel
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+          replacements = [
+              ('<label class="community-check"><input type="checkbox" id="analyticsConsent">', '<label id="analyticsConsentRow" class="community-check"><input type="checkbox" id="analyticsConsent">'),
+              ('<label class="community-check"><input type="checkbox" id="emailConsent">', '<label id="emailConsentRow" class="community-check"><input type="checkbox" id="emailConsent">'),
+          ]
+          for old, new in replacements:
+              count = s.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected one occurrence, found {count}: {old}")
+              s = s.replace(old, new, 1)
+          if "2026-12-23-r1" not in s:
+              raise SystemExit("Expected build marker was not found")
+          s = s.replace("2026-12-23-r1", "2026-12-23-r2")
+          old = """  const setControls = (preserveConsentChecks = false) => {
+              const signed = !!currentUser;
+              show('communityLoginBtn', !signed);
+              show('communitySaveConsentBtn', signed);
+              show('communityWithdrawBtn', signed && !!consent);
+              show('communityLogoutBtn', signed);
+              const isAdmin = signed && currentUser.uid === ADMIN_UID;"""
+          new = """  const updateCommunityOpenButton = () => {
+              const button = $('communityOpenBtn');
+              const panel = $('communityPanel');
+              if (!button || !panel) return;
+              if (currentUser) {
+                button.textContent = panel.hidden ? 'Kopienas iestatījumi' : 'Atpakaļ uz sākumlapu';
+              } else {
+                button.textContent = 'Pieteikties dziesmu grāmatas kopienai';
+              }
+            };
+            const setControls = (preserveConsentChecks = false) => {
+              const signed = !!currentUser;
+              const bothConsentsApproved = consent?.analytics === true && consent?.emailContact === true;
+              show('communityLoginBtn', !signed);
+              show('communitySaveConsentBtn', signed);
+              show('analyticsConsentRow', !bothConsentsApproved);
+              show('emailConsentRow', !bothConsentsApproved);
+              show('communityWithdrawBtn', signed && !!consent);
+              show('communityLogoutBtn', signed);
+              const isAdmin = signed && currentUser.uid === ADMIN_UID;"""
+          if s.count(old) != 1:
+              raise SystemExit(f"Expected one controls block, found {s.count(old)}")
+          s = s.replace(old, new, 1)
+          old_tail = """              updateConsentButton();
+            };
+
+            async function initFirebase()"""
+          new_tail = """              updateConsentButton();
+              updateCommunityOpenButton();
+            };
+
+            async function initFirebase()"""
+          if s.count(old_tail) != 1:
+              raise SystemExit(f"Expected one controls tail, found {s.count(old_tail)}")
+          s = s.replace(old_tail, new_tail, 1)
+          old_click = """  $('communityOpenBtn')?.addEventListener('click', () => {
+              $('communityPanel').hidden = !$('communityPanel').hidden;
+            });"""
+          new_click = """  $('communityOpenBtn')?.addEventListener('click', () => {
+              $('communityPanel').hidden = !$('communityPanel').hidden;
+              updateCommunityOpenButton();
+            });"""
+          if s.count(old_click) != 1:
+              raise SystemExit(f"Expected one community button handler, found {s.count(old_click)}")
+          s = s.replace(old_click, new_click, 1)
+          p.write_text(s, encoding="utf-8")
+          PY
+      - name: Commit patch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Refine community consent confirmation panel"
+          git push origin community-consent-panel-cleanup
