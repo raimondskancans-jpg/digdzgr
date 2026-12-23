@@ -10212,10 +10212,7 @@ function getNextAvailableId() {
   <div id="adminStatsCard">
     <h3>Apmeklētāju statistika</h3>
     <p id="adminStatsSummary">Ielādē datus…</p>
-    <details style="margin:8px 0;font-size:12px;">
-      <summary style="cursor:pointer;color:#555;padding:6px 0;">Tehniskā informācija (administratoram)</summary>
-      <div id="adminStatsAuthDiagnostics" style="padding:9px;margin:8px 0;border:1px solid #bbb;border-radius:8px;background:#f7f7f7;color:#222;font-size:11px;line-height:1.5;overflow-wrap:anywhere;">Google konta dati tiks parādīti pēc pieslēgšanās.</div>
-    </details>
+    <details id="adminStatsTechDetails" style="margin:10px 0;padding:8px;border:1px solid #ddd;border-radius:8px;"><summary style="cursor:pointer;font-weight:600;">Tehniskā informācija (administratoram)</summary><div id="adminStatsAuthDiagnostics" style="padding:9px;margin:8px 0;border:1px solid #bbb;border-radius:8px;background:#f7f7f7;color:#222;font-size:11px;line-height:1.5;overflow-wrap:anywhere;">Diagnostikas dati būs pieejami pēc pieslēgšanās.</div></details>
     <div class="admin-stats-actions">
       <button type="button" id="adminStatsRefresh">Atjaunot</button>
       <button type="button" id="adminStatsExport">Eksportēt CSV</button>
@@ -10258,9 +10255,8 @@ function getNextAvailableId() {
   const now = () => Date.now();
   function renderAuthDiagnostics(user = currentUser, forceVisible = false) {
     const panel = $('communityAuthDiagnostics');
-    if (!panel) return;
-    if (!user) { panel.style.display = 'none'; return; }
-    panel.style.display = 'block';
+    if (panel) { panel.style.display = 'none'; panel.hidden = true; }
+    if (!user) return;
     const email = user.email || 'Nav norādīts';
     const verified = user.emailVerified === true ? 'JĀ — verificēts' : 'NĒ — nav verificēts';
     const matches = user.uid === ADMIN_UID ? 'SAKRĪT' : 'NESAKRĪT';
@@ -10594,7 +10590,7 @@ function getNextAvailableId() {
       return;
     }
     if (currentUser.uid !== ADMIN_UID) {
-      $('adminStatsSummary').textContent = 'Administratora pārbaude: UID NESAKRĪT. E-pasts: ' + (currentUser.email || 'nav norādīts') + '; e-pasts verificēts: ' + (currentUser.emailVerified === true ? 'jā' : 'nē') + '; pašreizējais Firebase UID: ' + currentUser.uid + '; HTML administratora UID: ' + ADMIN_UID + '.';
+      $('adminStatsSummary').textContent = 'Administratora konta pārbaude neizdevās. Atver sadaļu “Tehniskā informācija (administratoram)”, lai apskatītu pārbaudes datus.';
       $('adminStatsBody').innerHTML = '<tr><td colspan="5">Dati netika nolasīti — administratora konta pārbaude neizdevās.</td></tr>';
       return;
     }
