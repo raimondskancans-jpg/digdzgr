@@ -727,9 +727,9 @@ Bet es staigāšu kā pa rudeni.
 
 
       <section id="communityAccess" aria-label="Dziesmu grāmatas kopiena">
-        <button type="button" id="communityOpenBtn" class="community-main-btn">Pieteikties dziesmu grāmatas kopienai</button>
+        <button type="button" id="communityOpenBtn" class="community-main-btn">Pievienoties dziesmu grāmatas kopienai</button>
         <div id="communityPanel" class="community-panel" hidden="">
-          <p class="community-intro">Pieteikšanās ir brīvprātīga. Dziesmu grāmatu var lietot arī bez konta.</p>
+          <p class="community-intro">Google konts ļauj pievienoties dziesmu grāmatas kopienai. Tu pats izvēlies, vai atļaut apmeklējumu un dziesmu skatījumu statistiku un vai atsevišķi atļaut saziņu pa e-pastu. Abas izvēles ir brīvprātīgas. Dziesmu grāmatu vari lietot arī bez konta.</p>
           <label class="community-check"><input type="checkbox" id="analyticsConsent"> Piekrītu apmeklējumu un dziesmu skatījumu statistikas uzskaitei.</label>
           <label class="community-check"><input type="checkbox" id="emailConsent"> Atsevišķi piekrītu izmantot manu e-pastu saziņai.</label>
           <button type="button" id="communityLoginBtn" class="community-action-btn">Turpināt ar Google</button>
@@ -10352,7 +10352,11 @@ function getNextAvailableId() {
     }
     authMod.onAuthStateChanged(auth, async user => {
       currentUser = user || null;
-      // Google redirect atgriežas tajā pašā cilnē. Atjaunojam iepriekšējo izvēli
+      // Jau autentificētam dalībniekam QR sākuma pārklājums nav jāparāda atkārtoti.
+      if (user) {
+        if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
+      }
+      // Atbalsts iepriekšējai redirect plūsmai, ja tā vēl ir saglabāta pārlūkā.
       // tikai pēc tam, kad Firebase ir apstiprinājis reālu lietotāja sesiju.
       let returnedFromGoogle = false;
       try { returnedFromGoogle = sessionStorage.getItem('songbookGoogleRedirectPending') === '1'; } catch (_) {}
@@ -10472,42 +10476,21 @@ function getNextAvailableId() {
       analytics: !!$('analyticsConsent')?.checked,
       emailContact: !!$('emailConsent')?.checked
     };
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
-    if (isMobile) {
-      try {
-        sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin));
-        sessionStorage.setItem('songbookGoogleRedirectPending', '1');
-      } catch (_) {}
-      try {
-        await authMod.signInWithRedirect(auth, provider);
-      } catch (e) {
-        try { sessionStorage.removeItem('songbookGoogleRedirectPending'); } catch (_) {}
-        document.documentElement.classList.remove('songbook-google-return');
-        throw e;
-      }
-      return;
-    }
-    try {
-      const credential = await authMod.signInWithPopup(auth, provider);
-      // Saglabājam pirms pieteikšanās izdarītās atzīmes un gaidām skaidru apstiprinājumu.
-      currentUser = credential.user;
-      renderAuthDiagnostics(currentUser, true);
-      pendingConsentChoice = selectedBeforeLogin;
-      if ($('analyticsConsent')) $('analyticsConsent').checked = selectedBeforeLogin.analytics;
-      if ($('emailConsent')) $('emailConsent').checked = selectedBeforeLogin.emailContact;
-      setControls(true);
-      status('Pieteikšanās veiksmīga: ' + (currentUser.email || currentUser.displayName || 'Google konts') + '. Pārbaudi atzīmes un nospied “Apstiprināt piekrišanas izvēli”.');
-    } catch (e) {
-      if (['auth/popup-blocked','auth/cancelled-popup-request','auth/popup-closed-by-user'].includes(e.code)) {
-        try {
-          sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin));
-          sessionStorage.setItem('songbookGoogleRedirectPending', '1');
-        } catch (_) {}
-        await authMod.signInWithRedirect(auth, provider);
-        return;
-      }
-      throw e;
-    }
+
+    // GitHub Pages un Firebase authDomain ir dažādi domēni. Mobilajā Chrome
+    // signInWithRedirect var neizveidot sesiju trešo pušu krātuves ierobežojumu dēļ.
+    // Popup pieteikšanās saglabā šo pašu lapu un tās stāvokli, tāpēc QR ekrāns neatveras no jauna.
+    await authMod.setPersistence(auth, authMod.browserLocalPersistence);
+    const credential = await authMod.signInWithPopup(auth, provider);
+    currentUser = credential.user;
+    pendingConsentChoice = selectedBeforeLogin;
+    if ($('analyticsConsent')) $('analyticsConsent').checked = selectedBeforeLogin.analytics;
+    if ($('emailConsent')) $('emailConsent').checked = selectedBeforeLogin.emailContact;
+    if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
+    const communityPanel = $('communityPanel');
+    if (communityPanel) communityPanel.hidden = false;
+    setControls(true);
+    status('Pieteikšanās veiksmīga: ' + (currentUser.displayName || currentUser.email || 'Google konts') + '. Pārbaudi piekrišanas izvēles un nospied “Apstiprināt piekrišanas izvēli”.');
   }
 
   async function signOut() {
@@ -10823,10 +10806,8 @@ function getNextAvailableId() {
   let wrapTries=0;
   const wrapTimer=setInterval(()=>{ if(attachSongOpenTracking() || ++wrapTries>30) clearInterval(wrapTimer); },500);
 
-  status('Kopienas pieslēgums tiek sagatavots…');
-  initFirebase().then(() => {
-    if (!currentUser) { setControls(); status('Google pieteikšanās ir gatava. Ja vēlies pievienoties kopienai, izvēlies piekrišanu un nospied redzamo pogu “Turpināt ar Google”. Dziesmu grāmatu vari lietot arī bez konta.'); }
-  }).catch(e => {
+  status('Pārbaudu Google pieteikšanos…');
+  initFirebase().catch(e => {
     status('Kopienas pieteikšanās pašlaik nav pieejama: ' + (e.message || e));
     if ($('adminStatsSummary')) $('adminStatsSummary').textContent = 'Firebase inicializācijas kļūda: ' + (e.message || e);
     console.error('Firebase statistikas inicializācija', e);
