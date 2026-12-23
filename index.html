@@ -10335,6 +10335,17 @@ function getNextAvailableId() {
   };
 
   async function initFirebase() {
+    // Google redirect atgriež lapu no jauna. Šajā gadījumā nedrīkst atkārtoti
+    // parādīt pilnekrāna QR sākuma pārklājumu; jāatgriežas kopienas panelī.
+    let returningFromGoogle = false;
+    try { returningFromGoogle = !!sessionStorage.getItem('songbookPendingGoogleConsentChoice'); } catch (_) {}
+    if (returningFromGoogle) {
+      if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
+      const homePage = $('page1');
+      if (homePage) homePage.style.display = 'flex';
+      const communityPanel = $('communityPanel');
+      if (communityPanel) communityPanel.hidden = false;
+    }
     const [appMod, authMod, dbMod] = await Promise.all([
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js'),
@@ -10347,6 +10358,13 @@ function getNextAvailableId() {
     try {
       const redirectCredential = await authMod.getRedirectResult(auth);
       if (redirectCredential?.user) {
+        // Pieteikšanās atgriezusies veiksmīgi: paliekam dziesmu grāmatas
+        // sākuma lapā un atveram kopienas sadaļu, nevis QR pirmo ekrānu.
+        if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
+        const homePage = $('page1');
+        if (homePage) homePage.style.display = 'flex';
+        const communityPanel = $('communityPanel');
+        if (communityPanel) communityPanel.hidden = false;
         currentUser = redirectCredential.user;
         try {
           pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
