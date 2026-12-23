@@ -20,52 +20,51 @@ jobs:
           from pathlib import Path
           p = Path("index.html")
           s = p.read_text(encoding="utf-8")
-          import re
           p = Path("index.html")
           s = p.read_text(encoding="utf-8")
-          pat1 = r"(?m)^([ \\t]*)window\\.__songbookStats = \\{ auth, db \\};\\r?\\n\\1authMod\\.onAuthStateChanged\\(auth, async user => \\{"
-          def add_redirect(m):
-              i=m.group(1)
-              return i + """window.__songbookStats = { auth, db };
-          """ + i + """try {
-          """ + i + """  const redirectCredential = await authMod.getRedirectResult(auth);
-          """ + i + """  if (redirectCredential?.user) {
-          """ + i + """    currentUser = redirectCredential.user;
-          """ + i + """    try {
-          """ + i + """      pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
-          """ + i + """      sessionStorage.removeItem('songbookPendingGoogleConsentChoice');
-          """ + i + """    } catch (_) { pendingConsentChoice = null; }
-          """ + i + """    if (pendingConsentChoice) {
-          """ + i + """      if ($('analyticsConsent')) $('analyticsConsent').checked = !!pendingConsentChoice.analytics;
-          """ + i + """      if ($('emailConsent')) $('emailConsent').checked = !!pendingConsentChoice.emailContact;
-          """ + i + """    }
-          """ + i + """  }
-          """ + i + """} catch (e) {
-          """ + i + """  status('Google pieteikšanās rezultātu neizdevās apstrādāt: ' + e.message);
-          """ + i + """}
-          """ + i + """authMod.onAuthStateChanged(auth, async user => {"""
-          n1 = len(re.findall(pat1, s))
-          s = re.sub(pat1, add_redirect, s, count=1)
-          pat2 = r"(?m)^([ \\t]*)const selectedBeforeLogin = \\{\\r?\\n\\1  analytics: !!\\$\\('analyticsConsent'\\)\\?\\.checked,\\r?\\n\\1  emailContact: !!\\$\\('emailConsent'\\)\\?\\.checked\\r?\\n\\1\\};\\r?\\n\\1try \\{\\r?\\n\\1  const credential = await authMod\\.signInWithPopup\\(auth, provider\\);"
-          def add_mobile(m):
-              i=m.group(1)
-              return i + """const selectedBeforeLogin = {
-          """ + i + """  analytics: !!$('analyticsConsent')?.checked,
-          """ + i + """  emailContact: !!$('emailConsent')?.checked
-          """ + i + """};
-          """ + i + """const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
-          """ + i + """if (isMobile) {
-          """ + i + """  try { sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin)); } catch (_) {}
-          """ + i + """  await authMod.signInWithRedirect(auth, provider);
-          """ + i + """  return;
-          """ + i + """}
-          """ + i + """try {
-          """ + i + """  const credential = await authMod.signInWithPopup(auth, provider);"""
-          n2 = len(re.findall(pat2, s))
-          if n1 != 1 or n2 != 1:
-              raise SystemExit(f"Source mismatch: init={n1}, signin={n2}")
-          s = re.sub(pat2, add_mobile, s, count=1)
-          if "authMod.getRedirectResult(auth)" not in s or "songbookPendingGoogleConsentChoice" not in s:
+          marker = "window.__songbookStats = { auth, db };"
+          pos = s.find(marker)
+          if pos < 0: raise SystemExit("Firebase init marker not found")
+          line_start = s.rfind("\\n", 0, pos) + 1
+          indent = s[line_start:pos]
+          callback = "authMod.onAuthStateChanged(auth, async user => {"
+          cb = s.find(callback, pos)
+          if cb < 0: raise SystemExit("Auth state callback not found")
+          cb_line = s.rfind("\\n", 0, cb) + 1
+          redirect = """try {
+          """ + indent + """  const redirectCredential = await authMod.getRedirectResult(auth);
+          """ + indent + """  if (redirectCredential?.user) {
+          """ + indent + """    currentUser = redirectCredential.user;
+          """ + indent + """    try {
+          """ + indent + """      pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
+          """ + indent + """      sessionStorage.removeItem('songbookPendingGoogleConsentChoice');
+          """ + indent + """    } catch (_) { pendingConsentChoice = null; }
+          """ + indent + """    if (pendingConsentChoice) {
+          """ + indent + """      if ($('analyticsConsent')) $('analyticsConsent').checked = !!pendingConsentChoice.analytics;
+          """ + indent + """      if ($('emailConsent')) $('emailConsent').checked = !!pendingConsentChoice.emailContact;
+          """ + indent + """    }
+          """ + indent + """  }
+          """ + indent + """} catch (e) {
+          """ + indent + """  status('Google pieteikšanās rezultātu neizdevās apstrādāt: ' + e.message);
+          """ + indent + """}
+          """
+          s = s[:cb_line] + indent + redirect + s[cb_line:]
+          start = s.find("const selectedBeforeLogin = {")
+          if start < 0: raise SystemExit("Google sign-in choice block not found")
+          trypos = s.find("try {\\n", start)
+          popup = s.find("const credential = await authMod.signInWithPopup(auth, provider);", trypos)
+          if trypos < 0 or popup < 0: raise SystemExit("Google popup call not found")
+          tryline = s.rfind("\\n", 0, trypos) + 1
+          signin_indent = s[tryline:trypos]
+          mobile = """const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
+          """ + signin_indent + """if (isMobile) {
+          """ + signin_indent + """  try { sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin)); } catch (_) {}
+          """ + signin_indent + """  await authMod.signInWithRedirect(auth, provider);
+          """ + signin_indent + """  return;
+          """ + signin_indent + """}
+          """
+          s = s[:tryline] + signin_indent + mobile + s[tryline:]
+          if s.count("authMod.getRedirectResult(auth)") != 1 or s.count("songbookPendingGoogleConsentChoice") != 2 or "const isMobile" not in s:
               raise SystemExit("Post-patch verification failed")
           p.write_text(s, encoding="utf-8")
           print("Patched and verified index.html; characters:", len(s))
