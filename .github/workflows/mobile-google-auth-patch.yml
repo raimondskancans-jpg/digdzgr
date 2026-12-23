@@ -43,3 +43,5 @@ jobs:
           git add index.html .github/workflows/mobile-google-auth-patch.yml
           git commit -m "Fix Android Google sign-in popup flow"
           git push
+
+# trigger workflow
