@@ -10353,6 +10353,22 @@ function getNextAvailableId() {
     auth = authMod.getAuth(app);
     db = dbMod.getDatabase(app);
     window.__songbookStats = { auth, db };
+    try {
+      const redirectCredential = await authMod.getRedirectResult(auth);
+      if (redirectCredential?.user) {
+        currentUser = redirectCredential.user;
+        try {
+          pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
+          sessionStorage.removeItem('songbookPendingGoogleConsentChoice');
+        } catch (_) { pendingConsentChoice = null; }
+        if (pendingConsentChoice) {
+          if ($('analyticsConsent')) $('analyticsConsent').checked = !!pendingConsentChoice.analytics;
+          if ($('emailConsent')) $('emailConsent').checked = !!pendingConsentChoice.emailContact;
+        }
+      }
+    } catch (e) {
+      status('Google pieteikšanās rezultātu neizdevās apstrādāt: ' + e.message);
+    }
     authMod.onAuthStateChanged(auth, async user => {
       currentUser = user || null;
       consent = null;
@@ -10448,6 +10464,12 @@ function getNextAvailableId() {
       analytics: !!$('analyticsConsent')?.checked,
       emailContact: !!$('emailConsent')?.checked
     };
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
+    if (isMobile) {
+      try { sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin)); } catch (_) {}
+      await authMod.signInWithRedirect(auth, provider);
+      return;
+    }
     try {
       const credential = await authMod.signInWithPopup(auth, provider);
       // Saglabājam pirms pieteikšanās izdarītās atzīmes un gaidām skaidru apstiprinājumu.
