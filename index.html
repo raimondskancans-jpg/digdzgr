@@ -7248,7 +7248,7 @@ latvijas nacionālās bibliotēkas krājumā saglabāts “čikāgas piecīšu�
 
   <script>
     const APP_KEY_UNIQUE = "raimondskancans_dziesmugramata_data_2026";
-    const SONGBOOK_BUILD_ID = '2026-12-23-r2';
+    const SONGBOOK_BUILD_ID = '2026-12-23-r1';
     window.__SONGBOOK_BUILD_ID = SONGBOOK_BUILD_ID;
 
     // KATRA HTML FAILA DATI IR ATSEVIŠĶI. Tas ir kritiski svarīgi Android telefonā:
@@ -9538,27 +9538,7 @@ function getNextAvailableId() {
 
     window.onload = function() {
       initDataStorage();
-      if (window.__SONGBOOK_LOCAL_NEWER) {
-        const warning = document.createElement('div');
-        warning.id = 'songbookLocalVersionWarning';
-        warning.style.cssText = 'position:fixed;z-index:20000;left:10px;right:10px;top:10px;padding:12px 42px 12px 12px;border:2px solid #b7791f;border-radius:12px;background:#fff7df;color:#4a3210;font:600 13px/1.45 Arial,sans-serif;box-shadow:0 4px 18px #0003';
-        const warningText = document.createElement('div');
-        warningText.textContent = 'UZMANĪBU: šajā telefonā ir jaunāka lokālā dziesmu grāmatas kopija nekā atvērtajā HTML failā. Šīs izmaiņas vēl nav automātiski publicētas GitHub. Pirms aizvieto index.html, lejupielādē jaunāko HTML no šīs ierīces.';
-        warning.appendChild(warningText);
-        const downloadLatest = document.createElement('button');
-        downloadLatest.type = 'button';
-        downloadLatest.textContent = '📥 Lejupielādēt jaunāko HTML no šīs ierīces';
-        downloadLatest.style.cssText = 'display:block;width:100%;margin-top:10px;padding:11px 12px;border:0;border-radius:9px;background:#218838;color:#fff;font-weight:700;font-size:13px;cursor:pointer';
-        downloadLatest.addEventListener('click', () => openDownloadModal());
-        warning.appendChild(downloadLatest);
-        const close = document.createElement('button');
-        close.type = 'button'; close.textContent = '✕';
-        close.setAttribute('aria-label','Aizvērt brīdinājumu');
-        close.style.cssText = 'position:absolute;right:8px;top:7px;border:0;background:transparent;font-size:20px;color:#4a3210;padding:4px 8px';
-        close.addEventListener('click',()=>warning.remove());
-        warning.appendChild(close);
-        document.body.appendChild(warning);
-      }
+      // Tehniskais lokālās versijas brīdinājums netiek rādīts sākuma ekrānā.
       const savedPic = localStorage.getItem('myUserAvatar');
       const avatarEl = document.getElementById('userAvatarImg');
       if (savedPic && (!avatarEl || !avatarEl.src || avatarEl.src.includes('via.placeholder.com'))) {
@@ -10293,10 +10273,8 @@ function getNextAvailableId() {
       el.style.padding = '9px';
       el.style.marginTop = '10px';
       el.style.borderRadius = '8px';
-      const approved = String(msg).includes('✓ Piekrišanas izvēle');
-      el.style.background = approved ? '#218838' : '#fff4d6';
-      el.style.color = approved ? '#fff' : '#321018';
-      el.style.fontWeight = approved ? '700' : '400';
+      el.style.background = '#fff4d6';
+      el.style.color = '#321018';
     }
   };
   const now = () => Date.now();
@@ -10332,15 +10310,9 @@ function getNextAvailableId() {
     button.classList.toggle('community-approved-btn', !!matchesSavedChoice);
     button.textContent = matchesSavedChoice ? '✓ Apstiprināts' : 'Apstiprināt piekrišanas izvēli';
     button.title = matchesSavedChoice ? 'Piekrišanas izvēle ir saglabāta' : 'Saglabāt izvēlēto piekrišanu';
-    // Pēc saglabātas piekrišanas administratora tehniskā pārbaude vairs
-    // neaizņem sākuma ekrānu; tā atkal parādās, ja izvēle tiek mainīta.
+    // Pēc apstiprināšanas paslēpjam tehnisko diagnostiku kopienas panelī.
     const diagnostics = $('communityAuthDiagnostics');
-    const isAdmin = !!currentUser && currentUser.uid === ADMIN_UID;
-    if (diagnostics && isAdmin) {
-      diagnostics.hidden = !!matchesSavedChoice;
-      diagnostics.style.display = matchesSavedChoice ? 'none' : 'block';
-    }
-    if (matchesSavedChoice) status('✓ Piekrišanas izvēle veiksmīgi saglabāta.');
+    if (diagnostics && matchesSavedChoice) { diagnostics.hidden = true; diagnostics.style.display = 'none'; }
   };
   const setControls = (preserveConsentChecks = false) => {
     const signed = !!currentUser;
@@ -10407,6 +10379,15 @@ function getNextAvailableId() {
         renderAuthDiagnostics(null);
       }
       setControls(!!pendingConsentChoice);
+      if (consent && typeof consent.analytics === 'boolean' && typeof consent.emailContact === 'boolean' && !pendingConsentChoice) {
+        const statusEl = $('communityStatus');
+        if (statusEl) {
+          statusEl.textContent = '✓ Apstiprināts';
+          statusEl.style.background = '#e6f4ea';
+          statusEl.style.color = '#176b2c';
+          statusEl.style.border = '1px solid #218838';
+        }
+      }
     });
   }
 
@@ -10465,7 +10446,13 @@ function getNextAvailableId() {
     pendingConsentChoice = null;
     if (analytics) startTracking();
     setControls();
-    status('✓ Piekrišanas izvēle veiksmīgi saglabāta.');
+    const statusEl = $('communityStatus');
+    if (statusEl) {
+      statusEl.textContent = '✓ Apstiprināts';
+      statusEl.style.background = '#e6f4ea';
+      statusEl.style.color = '#176b2c';
+      statusEl.style.border = '1px solid #218838';
+    }
     } catch (e) {
       status('KĻŪDA — piekrišanu neizdevās saglabāt: ' + (e.message || e.code || e));
       throw e;
