@@ -21,7 +21,7 @@ jobs:
           p = Path("index.html")
           s = p.read_text(encoding="utf-8")
           start = s.find("    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;")
-          marker = "    try:\n      const credential = await authMod.signInWithPopup(auth, provider);"
+          marker = "    try {\n      const credential = await authMod.signInWithPopup(auth, provider);"
           end = s.find(marker, start)
           if start < 0 or end < 0:
               raise SystemExit(f"Could not identify exact mobile block safely (start={start}, end={end}).")
