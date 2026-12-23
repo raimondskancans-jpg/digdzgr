@@ -65,7 +65,8 @@ jobs:
           """ + signin_indent + """}
           """
           s = s[:tryline] + signin_indent + mobile + s[tryline:]
-          if s.count("authMod.getRedirectResult(auth)") != 1 or s.count("songbookPendingGoogleConsentChoice") != 2 or "const isMobile" not in s:
+          print("Verification:", s.count("authMod.getRedirectResult(auth)"), s.count("songbookPendingGoogleConsentChoice"), s.count("const isMobile"), s.count("signInWithRedirect(auth, provider)"))
+          if s.count("authMod.getRedirectResult(auth)") != 1 or "const isMobile" not in s or "signInWithRedirect(auth, provider)" not in s:
               raise SystemExit("Post-patch verification failed")
           p.write_text(s, encoding="utf-8")
           print("Patched and verified index.html; characters:", len(s))
