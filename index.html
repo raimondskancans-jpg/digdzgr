@@ -93,7 +93,7 @@
     .intro-card p:last-child { margin-bottom: 0; }
     .intro-card .highlight { color: #ffd700; font-weight: bold; }
 
-    .touch-btn { width: 100%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.25); color: #ffffff; padding: 16px 16px; border-radius: 18px; font-size: 0.95rem; font-weight: 800; backdrop-filter: blur(8px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer; margin-top: 8px; text-transform: uppercase; letter-spacing: 0.8px; flex-shrink: 0; }
+    .touch-btn { width: 100%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.25); color: #ffffff; padding: 16px 16px; border-radius: 18px; font-size: 0.95rem; font-weight: 800; white-space: normal; line-height: 1.35; overflow-wrap: anywhere; backdrop-filter: blur(8px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer; margin-top: 8px; text-transform: uppercase; letter-spacing: 0.8px; flex-shrink: 0; }
 
     /* 2. EKRĀNS */
     #page2 { background: #fefcf8; border-radius: 24px; padding: 16px 14px; box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4); text-align: center; color: #222222; justify-content: space-between; overflow-y: auto; display: none; flex-direction: column; }
@@ -747,7 +747,7 @@ Bet es staigāšu kā pa rudeni.
       </section>
 
       <button class="touch-btn" onclick="showPage(3)">
-        TOUCH SCREEN — ATVĒRT SATURA RĀDĪTĀJU ➔
+        ATVĒRT SATURA RĀDĪTĀJU ➔
       </button>
     </div>
 
@@ -9538,7 +9538,19 @@ function getNextAvailableId() {
 
     window.onload = function() {
       initDataStorage();
-      // Tehniskais lokālās versijas brīdinājums netiek rādīts sākuma ekrānā.
+      if (window.__SONGBOOK_LOCAL_NEWER) {
+        const warning = document.createElement('div');
+        warning.id = 'songbookLocalVersionWarning';
+        warning.style.cssText = 'position:fixed;z-index:20000;left:10px;right:10px;top:10px;padding:12px 42px 12px 12px;border:2px solid #b7791f;border-radius:12px;background:#fff7df;color:#4a3210;font:600 13px/1.45 Arial,sans-serif;box-shadow:0 4px 18px #0003';
+        warning.textContent = 'UZMANĪBU: šajā telefonā ir jaunāka lokālā dziesmu grāmatas kopija nekā atvērtajā HTML failā. Šīs izmaiņas vēl nav automātiski publicētas GitHub. Pirms aizvieto index.html, lejupielādē jaunāko HTML no šīs ierīces.';
+        const close = document.createElement('button');
+        close.type = 'button'; close.textContent = '✕';
+        close.setAttribute('aria-label','Aizvērt brīdinājumu');
+        close.style.cssText = 'position:absolute;right:8px;top:7px;border:0;background:transparent;font-size:20px;color:#4a3210;padding:4px 8px';
+        close.addEventListener('click',()=>warning.remove());
+        warning.appendChild(close);
+        document.body.appendChild(warning);
+      }
       const savedPic = localStorage.getItem('myUserAvatar');
       const avatarEl = document.getElementById('userAvatarImg');
       if (savedPic && (!avatarEl || !avatarEl.src || avatarEl.src.includes('via.placeholder.com'))) {
@@ -10268,13 +10280,15 @@ function getNextAvailableId() {
   const status = msg => {
     const el = $('communityStatus');
     if (el) {
+      const positive = /^(Pieteicies:|Pieteikšanās veiksmīga:|✓)/i.test(String(msg));
       el.textContent = msg;
       el.style.display = 'block';
       el.style.padding = '9px';
       el.style.marginTop = '10px';
       el.style.borderRadius = '8px';
-      el.style.background = '#fff4d6';
-      el.style.color = '#321018';
+      el.style.background = positive ? '#e5f4e8' : '#fff4d6';
+      el.style.color = positive ? '#17652b' : '#321018';
+      el.style.border = positive ? '1px solid #9bd2a7' : '1px solid transparent';
     }
   };
   const now = () => Date.now();
@@ -10310,12 +10324,11 @@ function getNextAvailableId() {
     button.classList.toggle('community-approved-btn', !!matchesSavedChoice);
     button.textContent = matchesSavedChoice ? '✓ Apstiprināts' : 'Apstiprināt piekrišanas izvēli';
     button.title = matchesSavedChoice ? 'Piekrišanas izvēle ir saglabāta' : 'Saglabāt izvēlēto piekrišanu';
-    // Pēc apstiprināšanas paslēpjam tehnisko diagnostiku kopienas panelī.
-    const diagnostics = $('communityAuthDiagnostics');
-    if (diagnostics && matchesSavedChoice) { diagnostics.hidden = true; diagnostics.style.display = 'none'; }
   };
   const setControls = (preserveConsentChecks = false) => {
     const signed = !!currentUser;
+    const intro = document.querySelector('#communityPanel .community-intro');
+    if (intro) intro.hidden = signed;
     show('communityLoginBtn', !signed);
     show('communitySaveConsentBtn', signed);
     show('communityWithdrawBtn', signed && !!consent);
@@ -10335,17 +10348,6 @@ function getNextAvailableId() {
   };
 
   async function initFirebase() {
-    // Google redirect atgriež lapu no jauna. Šajā gadījumā nedrīkst atkārtoti
-    // parādīt pilnekrāna QR sākuma pārklājumu; jāatgriežas kopienas panelī.
-    let returningFromGoogle = false;
-    try { returningFromGoogle = !!sessionStorage.getItem('songbookPendingGoogleConsentChoice'); } catch (_) {}
-    if (returningFromGoogle) {
-      if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
-      const homePage = $('page1');
-      if (homePage) homePage.style.display = 'flex';
-      const communityPanel = $('communityPanel');
-      if (communityPanel) communityPanel.hidden = false;
-    }
     const [appMod, authMod, dbMod] = await Promise.all([
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js'),
@@ -10358,13 +10360,6 @@ function getNextAvailableId() {
     try {
       const redirectCredential = await authMod.getRedirectResult(auth);
       if (redirectCredential?.user) {
-        // Pieteikšanās atgriezusies veiksmīgi: paliekam dziesmu grāmatas
-        // sākuma lapā un atveram kopienas sadaļu, nevis QR pirmo ekrānu.
-        if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
-        const homePage = $('page1');
-        if (homePage) homePage.style.display = 'flex';
-        const communityPanel = $('communityPanel');
-        if (communityPanel) communityPanel.hidden = false;
         currentUser = redirectCredential.user;
         try {
           pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
@@ -10380,6 +10375,11 @@ function getNextAvailableId() {
     }
     authMod.onAuthStateChanged(auth, async user => {
       currentUser = user || null;
+      if (user) {
+        const communityPanel = $('communityPanel');
+        if (communityPanel) communityPanel.hidden = false;
+        try { sessionStorage.removeItem('songbookCommunityPanelOpen'); } catch (_) {}
+      }
       consent = null;
       stopTracking();
       if (user) {
@@ -10397,15 +10397,6 @@ function getNextAvailableId() {
         renderAuthDiagnostics(null);
       }
       setControls(!!pendingConsentChoice);
-      if (consent && typeof consent.analytics === 'boolean' && typeof consent.emailContact === 'boolean' && !pendingConsentChoice) {
-        const statusEl = $('communityStatus');
-        if (statusEl) {
-          statusEl.textContent = '✓ Apstiprināts';
-          statusEl.style.background = '#e6f4ea';
-          statusEl.style.color = '#176b2c';
-          statusEl.style.border = '1px solid #218838';
-        }
-      }
     });
   }
 
@@ -10464,13 +10455,7 @@ function getNextAvailableId() {
     pendingConsentChoice = null;
     if (analytics) startTracking();
     setControls();
-    const statusEl = $('communityStatus');
-    if (statusEl) {
-      statusEl.textContent = '✓ Apstiprināts';
-      statusEl.style.background = '#e6f4ea';
-      statusEl.style.color = '#176b2c';
-      statusEl.style.border = '1px solid #218838';
-    }
+    status('✓ Piekrišanas izvēle veiksmīgi saglabāta.');
     } catch (e) {
       status('KĻŪDA — piekrišanu neizdevās saglabāt: ' + (e.message || e.code || e));
       throw e;
@@ -10490,7 +10475,10 @@ function getNextAvailableId() {
     };
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
     if (isMobile) {
-      try { sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin)); } catch (_) {}
+      try {
+        sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin));
+        sessionStorage.setItem('songbookCommunityPanelOpen', '1');
+      } catch (_) {}
       await authMod.signInWithRedirect(auth, provider);
       return;
     }
@@ -10500,6 +10488,9 @@ function getNextAvailableId() {
       currentUser = credential.user;
       renderAuthDiagnostics(currentUser, true);
       pendingConsentChoice = selectedBeforeLogin;
+      if ($('communityPanel')) $('communityPanel').hidden = false;
+      const intro = document.querySelector('#communityPanel .community-intro');
+      if (intro) intro.hidden = true;
       if ($('analyticsConsent')) $('analyticsConsent').checked = selectedBeforeLogin.analytics;
       if ($('emailConsent')) $('emailConsent').checked = selectedBeforeLogin.emailContact;
       setControls(true);
