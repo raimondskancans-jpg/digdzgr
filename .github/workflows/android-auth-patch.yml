@@ -20,49 +20,55 @@ jobs:
           from pathlib import Path
           p = Path("index.html")
           s = p.read_text(encoding="utf-8")
-          old1 = """    window.__songbookStats = { auth, db };
-              authMod.onAuthStateChanged(auth, async user => {"""
-          new1 = """    window.__songbookStats = { auth, db };
-              try {
-                const redirectCredential = await authMod.getRedirectResult(auth);
-                if (redirectCredential?.user) {
-                  currentUser = redirectCredential.user;
-                  try {
-                    pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
-                    sessionStorage.removeItem('songbookPendingGoogleConsentChoice');
-                  } catch (_) { pendingConsentChoice = null; }
-                  if (pendingConsentChoice) {
-                    if ($('analyticsConsent')) $('analyticsConsent').checked = !!pendingConsentChoice.analytics;
-                    if ($('emailConsent')) $('emailConsent').checked = !!pendingConsentChoice.emailContact;
-                  }
-                }
-              } catch (e) {
-                status('Google pieteikšanās rezultātu neizdevās apstrādāt: ' + e.message);
-              }
-              authMod.onAuthStateChanged(auth, async user => {"""
-          old2 = """    const selectedBeforeLogin = {
-                analytics: !!$('analyticsConsent')?.checked,
-                emailContact: !!$('emailConsent')?.checked
-              };
-              try {
-                const credential = await authMod.signInWithPopup(auth, provider);"""
-          new2 = """    const selectedBeforeLogin = {
-                analytics: !!$('analyticsConsent')?.checked,
-                emailContact: !!$('emailConsent')?.checked
-              };
-              const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
-              if (isMobile) {
-                try { sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin)); } catch (_) {}
-                await authMod.signInWithRedirect(auth, provider);
-                return;
-              }
-              try {
-                const credential = await authMod.signInWithPopup(auth, provider);"""
-          if s.count(old1) != 1 or s.count(old2) != 1:
-              raise SystemExit(f"Source mismatch: init={s.count(old1)}, signin={s.count(old2)}")
-          s = s.replace(old1, new1, 1).replace(old2, new2, 1)
+          import re
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+          pat1 = r"(?m)^([ \\t]*)window\\.__songbookStats = \\{ auth, db \\};\\r?\\n\\1authMod\\.onAuthStateChanged\\(auth, async user => \\{"
+          def add_redirect(m):
+              i=m.group(1)
+              return i + """window.__songbookStats = { auth, db };
+          """ + i + """try {
+          """ + i + """  const redirectCredential = await authMod.getRedirectResult(auth);
+          """ + i + """  if (redirectCredential?.user) {
+          """ + i + """    currentUser = redirectCredential.user;
+          """ + i + """    try {
+          """ + i + """      pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
+          """ + i + """      sessionStorage.removeItem('songbookPendingGoogleConsentChoice');
+          """ + i + """    } catch (_) { pendingConsentChoice = null; }
+          """ + i + """    if (pendingConsentChoice) {
+          """ + i + """      if ($('analyticsConsent')) $('analyticsConsent').checked = !!pendingConsentChoice.analytics;
+          """ + i + """      if ($('emailConsent')) $('emailConsent').checked = !!pendingConsentChoice.emailContact;
+          """ + i + """    }
+          """ + i + """  }
+          """ + i + """} catch (e) {
+          """ + i + """  status('Google pieteikšanās rezultātu neizdevās apstrādāt: ' + e.message);
+          """ + i + """}
+          """ + i + """authMod.onAuthStateChanged(auth, async user => {"""
+          n1 = len(re.findall(pat1, s))
+          s = re.sub(pat1, add_redirect, s, count=1)
+          pat2 = r"(?m)^([ \\t]*)const selectedBeforeLogin = \\{\\r?\\n\\1  analytics: !!\\$\\('analyticsConsent'\\)\\?\\.checked,\\r?\\n\\1  emailContact: !!\\$\\('emailConsent'\\)\\?\\.checked\\r?\\n\\1\\};\\r?\\n\\1try \\{\\r?\\n\\1  const credential = await authMod\\.signInWithPopup\\(auth, provider\\);"
+          def add_mobile(m):
+              i=m.group(1)
+              return i + """const selectedBeforeLogin = {
+          """ + i + """  analytics: !!$('analyticsConsent')?.checked,
+          """ + i + """  emailContact: !!$('emailConsent')?.checked
+          """ + i + """};
+          """ + i + """const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
+          """ + i + """if (isMobile) {
+          """ + i + """  try { sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin)); } catch (_) {}
+          """ + i + """  await authMod.signInWithRedirect(auth, provider);
+          """ + i + """  return;
+          """ + i + """}
+          """ + i + """try {
+          """ + i + """  const credential = await authMod.signInWithPopup(auth, provider);"""
+          n2 = len(re.findall(pat2, s))
+          if n1 != 1 or n2 != 1:
+              raise SystemExit(f"Source mismatch: init={n1}, signin={n2}")
+          s = re.sub(pat2, add_mobile, s, count=1)
           if "authMod.getRedirectResult(auth)" not in s or "songbookPendingGoogleConsentChoice" not in s:
               raise SystemExit("Post-patch verification failed")
+          p.write_text(s, encoding="utf-8")
+          print("Patched and verified index.html; characters:", len(s))
           p.write_text(s, encoding="utf-8")
           print("Patched and verified index.html; characters:", len(s))
           PY
