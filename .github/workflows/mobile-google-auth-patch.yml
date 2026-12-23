@@ -1,0 +1,45 @@
+name: One-time Android Google sign-in patch
+on:
+  push:
+    paths:
+      - ".github/workflows/mobile-google-auth-patch.yml"
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch mobile sign-in flow
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+          old = """    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
+    if (isMobile) {
+      try { sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin)); } catch (_) {}
+      await authMod.signInWithRedirect(auth, provider);
+      return;
+    }
+    try {
+      const credential = await authMod.signInWithPopup(auth, provider);"""
+          new = """    // Android ierīcēs vispirms izmantojam popup: tas izvairās no
+    // firebaseapp.com redirect storage ierobežojumiem github.io lapā.
+    // Redirect paliek rezerves variants, ja pārlūks popup bloķē.
+    try {
+      const credential = await authMod.signInWithPopup(auth, provider);"""
+          count = s.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one mobile sign-in block, found {count}; no changes made.")
+          p.write_text(s.replace(old, new, 1), encoding="utf-8")
+          print("Patched exactly one sign-in block; song data and other code unchanged.")
+          PY
+      - name: Commit patch and remove one-time workflow
+        run: |
+          rm .github/workflows/mobile-google-auth-patch.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html .github/workflows/mobile-google-auth-patch.yml
+          git commit -m "Fix Android Google sign-in popup flow"
+          git push
