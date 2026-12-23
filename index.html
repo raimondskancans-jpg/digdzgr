@@ -93,7 +93,7 @@
     .intro-card p:last-child { margin-bottom: 0; }
     .intro-card .highlight { color: #ffd700; font-weight: bold; }
 
-    .touch-btn { width: 100%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.25); color: #ffffff; padding: 16px 16px; border-radius: 18px; font-size: 0.95rem; font-weight: 800; white-space: normal; line-height: 1.35; overflow-wrap: anywhere; backdrop-filter: blur(8px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer; margin-top: 8px; text-transform: uppercase; letter-spacing: 0.8px; flex-shrink: 0; }
+    .touch-btn { width: 100%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.25); color: #ffffff; padding: 16px 16px; border-radius: 18px; font-size: 0.95rem; font-weight: 800; backdrop-filter: blur(8px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); cursor: pointer; margin-top: 8px; text-transform: uppercase; letter-spacing: 0.8px; flex-shrink: 0; }
 
     /* 2. EKRĀNS */
     #page2 { background: #fefcf8; border-radius: 24px; padding: 16px 14px; box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4); text-align: center; color: #222222; justify-content: space-between; overflow-y: auto; display: none; flex-direction: column; }
@@ -747,7 +747,7 @@ Bet es staigāšu kā pa rudeni.
       </section>
 
       <button class="touch-btn" onclick="showPage(3)">
-        ATVĒRT SATURA RĀDĪTĀJU ➔
+        TOUCH SCREEN — ATVĒRT SATURA RĀDĪTĀJU ➔
       </button>
     </div>
 
@@ -9538,19 +9538,7 @@ function getNextAvailableId() {
 
     window.onload = function() {
       initDataStorage();
-      if (window.__SONGBOOK_LOCAL_NEWER) {
-        const warning = document.createElement('div');
-        warning.id = 'songbookLocalVersionWarning';
-        warning.style.cssText = 'position:fixed;z-index:20000;left:10px;right:10px;top:10px;padding:12px 42px 12px 12px;border:2px solid #b7791f;border-radius:12px;background:#fff7df;color:#4a3210;font:600 13px/1.45 Arial,sans-serif;box-shadow:0 4px 18px #0003';
-        warning.textContent = 'UZMANĪBU: šajā telefonā ir jaunāka lokālā dziesmu grāmatas kopija nekā atvērtajā HTML failā. Šīs izmaiņas vēl nav automātiski publicētas GitHub. Pirms aizvieto index.html, lejupielādē jaunāko HTML no šīs ierīces.';
-        const close = document.createElement('button');
-        close.type = 'button'; close.textContent = '✕';
-        close.setAttribute('aria-label','Aizvērt brīdinājumu');
-        close.style.cssText = 'position:absolute;right:8px;top:7px;border:0;background:transparent;font-size:20px;color:#4a3210;padding:4px 8px';
-        close.addEventListener('click',()=>warning.remove());
-        warning.appendChild(close);
-        document.body.appendChild(warning);
-      }
+      // Tehniskais lokālās versijas brīdinājums netiek rādīts parastajiem apmeklētājiem.
       const savedPic = localStorage.getItem('myUserAvatar');
       const avatarEl = document.getElementById('userAvatarImg');
       if (savedPic && (!avatarEl || !avatarEl.src || avatarEl.src.includes('via.placeholder.com'))) {
@@ -10280,15 +10268,15 @@ function getNextAvailableId() {
   const status = msg => {
     const el = $('communityStatus');
     if (el) {
-      const positive = /^(Pieteicies:|Pieteikšanās veiksmīga:|✓)/i.test(String(msg));
       el.textContent = msg;
       el.style.display = 'block';
       el.style.padding = '9px';
       el.style.marginTop = '10px';
       el.style.borderRadius = '8px';
-      el.style.background = positive ? '#e5f4e8' : '#fff4d6';
-      el.style.color = positive ? '#17652b' : '#321018';
-      el.style.border = positive ? '1px solid #9bd2a7' : '1px solid transparent';
+      const isError = /KĻŪDA|neizdevās|nav pieejama|Vispirms/i.test(String(msg));
+      const isSuccess = /Pieteicies:|veiksmīgi|✓ Apstiprināts|saglabāta/i.test(String(msg));
+      el.style.background = isError ? '#fde8e8' : (isSuccess ? '#e5f6e9' : '#fff4d6');
+      el.style.color = isError ? '#8b1e1e' : (isSuccess ? '#176b2c' : '#321018');
     }
   };
   const now = () => Date.now();
@@ -10327,8 +10315,6 @@ function getNextAvailableId() {
   };
   const setControls = (preserveConsentChecks = false) => {
     const signed = !!currentUser;
-    const intro = document.querySelector('#communityPanel .community-intro');
-    if (intro) intro.hidden = signed;
     show('communityLoginBtn', !signed);
     show('communitySaveConsentBtn', signed);
     show('communityWithdrawBtn', signed && !!consent);
@@ -10357,29 +10343,39 @@ function getNextAvailableId() {
     auth = authMod.getAuth(app);
     db = dbMod.getDatabase(app);
     window.__songbookStats = { auth, db };
+    let returnedFromGoogleRedirect = false;
     try {
+      returnedFromGoogleRedirect = sessionStorage.getItem('songbookGoogleRedirectInProgress') === '1';
       const redirectCredential = await authMod.getRedirectResult(auth);
-      if (redirectCredential?.user) {
-        currentUser = redirectCredential.user;
-        try {
-          pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
-          sessionStorage.removeItem('songbookPendingGoogleConsentChoice');
-        } catch (_) { pendingConsentChoice = null; }
-        if (pendingConsentChoice) {
-          if ($('analyticsConsent')) $('analyticsConsent').checked = !!pendingConsentChoice.analytics;
-          if ($('emailConsent')) $('emailConsent').checked = !!pendingConsentChoice.emailContact;
-        }
+      // Atjaunojam pirms Google izvēlētās piekrišanas atzīmes arī tad, ja Firebase
+      // atgriež jau esošu sesiju, nevis jaunu redirectCredential objektu.
+      try {
+        pendingConsentChoice = JSON.parse(sessionStorage.getItem('songbookPendingGoogleConsentChoice') || 'null');
+      } catch (_) { pendingConsentChoice = null; }
+      if (redirectCredential?.user) currentUser = redirectCredential.user;
+      if (pendingConsentChoice) {
+        if ($('analyticsConsent')) $('analyticsConsent').checked = !!pendingConsentChoice.analytics;
+        if ($('emailConsent')) $('emailConsent').checked = !!pendingConsentChoice.emailContact;
+      }
+      if (returnedFromGoogleRedirect) {
+        sessionStorage.removeItem('songbookGoogleRedirectInProgress');
+        sessionStorage.removeItem('songbookPendingGoogleConsentChoice');
+        // Google redirect pārlādē HTML. QR sākuma slānis tiek aizvērts tikai
+        // šajā atgriešanās reizē; parastā jaunā atvēršanā QR paliek kā iepriekš.
+        if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
+        if ($('communityPanel')) $('communityPanel').hidden = false;
       }
     } catch (e) {
-      status('Google pieteikšanās rezultātu neizdevās apstrādāt: ' + e.message);
+      if (returnedFromGoogleRedirect) {
+        try { sessionStorage.removeItem('songbookGoogleRedirectInProgress'); } catch (_) {}
+        if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
+        if ($('communityPanel')) $('communityPanel').hidden = false;
+      }
+      status('Google pieteikšanās rezultātu neizdevās apstrādāt: ' + (e.code || e.message || e));
     }
     authMod.onAuthStateChanged(auth, async user => {
       currentUser = user || null;
-      if (user) {
-        const communityPanel = $('communityPanel');
-        if (communityPanel) communityPanel.hidden = false;
-        try { sessionStorage.removeItem('songbookCommunityPanelOpen'); } catch (_) {}
-      }
+      if (returnedFromGoogleRedirect && $('communityPanel')) $('communityPanel').hidden = false;
       consent = null;
       stopTracking();
       if (user) {
@@ -10477,7 +10473,7 @@ function getNextAvailableId() {
     if (isMobile) {
       try {
         sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin));
-        sessionStorage.setItem('songbookCommunityPanelOpen', '1');
+        sessionStorage.setItem('songbookGoogleRedirectInProgress', '1');
       } catch (_) {}
       await authMod.signInWithRedirect(auth, provider);
       return;
@@ -10488,15 +10484,16 @@ function getNextAvailableId() {
       currentUser = credential.user;
       renderAuthDiagnostics(currentUser, true);
       pendingConsentChoice = selectedBeforeLogin;
-      if ($('communityPanel')) $('communityPanel').hidden = false;
-      const intro = document.querySelector('#communityPanel .community-intro');
-      if (intro) intro.hidden = true;
       if ($('analyticsConsent')) $('analyticsConsent').checked = selectedBeforeLogin.analytics;
       if ($('emailConsent')) $('emailConsent').checked = selectedBeforeLogin.emailContact;
       setControls(true);
       status('Pieteikšanās veiksmīga: ' + (currentUser.email || currentUser.displayName || 'Google konts') + '. Pārbaudi atzīmes un nospied “Apstiprināt piekrišanas izvēli”.');
     } catch (e) {
       if (['auth/popup-blocked','auth/cancelled-popup-request','auth/popup-closed-by-user'].includes(e.code)) {
+        try {
+          sessionStorage.setItem('songbookPendingGoogleConsentChoice', JSON.stringify(selectedBeforeLogin));
+          sessionStorage.setItem('songbookGoogleRedirectInProgress', '1');
+        } catch (_) {}
         await authMod.signInWithRedirect(auth, provider);
         return;
       }
