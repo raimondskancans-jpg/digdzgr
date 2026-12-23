@@ -734,7 +734,15 @@ Bet es staigāšu kā pa rudeni.
           <button type="button" id="communityWithdrawBtn" class="community-secondary-btn">Atsaukt piekrišanu un dzēst manus statistikas datus</button>
           <button type="button" id="communityLogoutBtn" class="community-secondary-btn">Izrakstīties</button>
           <div id="communityStatus" role="status" aria-live="polite" style="display: block; padding: 9px; margin-top: 10px; border-radius: 8px; background: rgb(255, 244, 214); color: rgb(50, 16, 24);">✓ Piekrišanas izvēle veiksmīgi saglabāta.</div>
-</div>
+          <div id="communityAuthDiagnostics" style="display: block; padding: 9px; margin-top: 7px; border: 1px solid rgb(187, 187, 187); border-radius: 8px; background: rgb(247, 247, 247); color: rgb(34, 34, 34); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere;">
+            <strong>Google konta pārbaude</strong><br>
+            <span id="communityAuthEmail">Google e-pasts: belmondo2605@gmail.com</span><br>
+            <span id="communityAuthVerified">E-pasta pārbaude: JĀ — verificēts</span><br>
+            <span id="communityAuthUid">Firebase UID: 7Nso3H11QfcFGAiVrXyEuVnvvii1</span><br>
+            <span id="communityAuthAdminMatch">Administratora UID: SAKRĪT (HTML: 7Nso3H11QfcFGAiVrXyEuVnvvii1)</span>
+          </div>
+          <button type="button" id="adminStatsBtn" class="community-admin-btn">Administratora apmeklētāju statistika</button>
+        </div>
       </section>
 
       <button class="touch-btn" onclick="showPage(3)">
@@ -10204,7 +10212,7 @@ function getNextAvailableId() {
   <div id="adminStatsCard">
     <h3>Apmeklētāju statistika</h3>
     <p id="adminStatsSummary">Ielādē datus…</p>
-    <details id="adminStatsTechDetails" style="margin:10px 0;padding:8px;border:1px solid #ddd;border-radius:8px;"><summary style="cursor:pointer;font-weight:600;">Tehniskā informācija (administratoram)</summary><div id="adminStatsAuthDiagnostics" style="padding:9px;margin:8px 0;border:1px solid #bbb;border-radius:8px;background:#f7f7f7;color:#222;font-size:11px;line-height:1.5;overflow-wrap:anywhere;">Diagnostikas dati būs pieejami pēc pieslēgšanās.</div></details>
+    <div id="adminStatsAuthDiagnostics" style="padding:9px;margin:8px 0;border:1px solid #bbb;border-radius:8px;background:#f7f7f7;color:#222;font-size:11px;line-height:1.5;overflow-wrap:anywhere;">Google e-pasts: belmondo2605@gmail.com | Verificēts: JĀ | Firebase UID: 7Nso3H11QfcFGAiVrXyEuVnvvii1 | Administratora UID sakritība: SAKRĪT | HTML UID: 7Nso3H11QfcFGAiVrXyEuVnvvii1</div>
     <div class="admin-stats-actions">
       <button type="button" id="adminStatsRefresh">Atjaunot</button>
       <button type="button" id="adminStatsExport">Eksportēt CSV</button>
@@ -10212,9 +10220,22 @@ function getNextAvailableId() {
     </div>
     <div style="overflow:auto">
       <table id="adminStatsTable">
-        <thead><tr><th>Vārds</th><th>E-pasts</th><th>Apmeklējumi</th><th>Aktīvais laiks</th><th>Dziesmu atvēršanas</th></tr></thead>
+        <thead><tr><th>Vārds</th><th>E-pasts</th><th>Apmeklējumi</th><th>Aktīvais laiks</th><th>Dziesmu atvēršanas</th><th>Dziesmu pārskats</th></tr></thead>
         <tbody id="adminStatsBody"><tr><td colspan="5">Nav datu.</td></tr></tbody>
       </table>
+    </div>
+    <div id="adminSongDetailPanel" hidden style="margin-top:14px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#172033">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <h4 id="adminSongDetailTitle" style="margin:0;font-size:15px">Dalībnieka dziesmu pārskats</h4>
+        <button type="button" id="adminSongDetailBack" style="padding:8px 11px;border:0;border-radius:8px;background:#7a121c;color:#fff;font-weight:700">Atpakaļ pie dalībniekiem</button>
+      </div>
+      <p id="adminSongDetailSummary" style="font-size:12px;line-height:1.5;margin:8px 0"></p>
+      <div style="overflow:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead><tr><th style="text-align:left;padding:7px 5px;border-bottom:1px solid #cbd5e1">Dziesma</th><th style="text-align:right;padding:7px 5px;border-bottom:1px solid #cbd5e1">Atvērta</th><th style="text-align:right;padding:7px 5px;border-bottom:1px solid #cbd5e1">Skatīšanās laiks</th><th style="text-align:left;padding:7px 5px;border-bottom:1px solid #cbd5e1">Pēdējais skatījums</th></tr></thead>
+          <tbody id="adminSongDetailBody"></tbody>
+        </table>
+      </div>
     </div>
     <p style="font-size:11px;margin-top:10px">Aktīvais laiks tiek skaitīts tikai tad, kad dziesmu grāmatas cilne ir redzama. Statistika ir klienta ziņoti dati, nevis servera auditēti mērījumi.</p>
   </div>
@@ -10247,8 +10268,9 @@ function getNextAvailableId() {
   const now = () => Date.now();
   function renderAuthDiagnostics(user = currentUser, forceVisible = false) {
     const panel = $('communityAuthDiagnostics');
-    if (panel) { panel.style.display = 'none'; panel.hidden = true; }
-    if (!user) return;
+    if (!panel) return;
+    if (!user) { panel.style.display = 'none'; return; }
+    panel.style.display = 'block';
     const email = user.email || 'Nav norādīts';
     const verified = user.emailVerified === true ? 'JĀ — verificēts' : 'NĒ — nav verificēts';
     const matches = user.uid === ADMIN_UID ? 'SAKRĪT' : 'NESAKRĪT';
@@ -10286,6 +10308,9 @@ function getNextAvailableId() {
     show('communityWithdrawBtn', signed && !!consent);
     show('communityLogoutBtn', signed);
     const isAdmin = signed && currentUser.uid === ADMIN_UID;
+    show('adminStatsBtn', isAdmin);
+    // Šī poga paliek redzama administratora iestatījumos; datu piekļuvi
+    // joprojām stingri pārbauda openAdminStats() un Firebase noteikumi.
     if (!preserveConsentChecks) {
       if ($('analyticsConsent')) $('analyticsConsent').checked = !!consent?.analytics;
       if ($('emailConsent')) $('emailConsent').checked = !!consent?.emailContact;
@@ -10540,9 +10565,87 @@ function getNextAvailableId() {
       [row.name,row.email,String(row.visits),`${Math.round(row.seconds/60)} min`,String(row.songViews)].forEach(v => {
         const td=document.createElement('td'); td.textContent=v; tr.appendChild(td);
       });
+      const actionCell = document.createElement('td');
+      const detailButton = document.createElement('button');
+      detailButton.type = 'button';
+      detailButton.textContent = 'Apskatīt';
+      detailButton.style.cssText = 'padding:7px 9px;border:0;border-radius:8px;background:#7a121c;color:#fff;font-weight:700;white-space:nowrap';
+      detailButton.addEventListener('click', () => showMemberSongDetails(row.uid));
+      actionCell.appendChild(detailButton);
+      tr.appendChild(actionCell);
       body.appendChild(tr);
     });
   }
+
+  function formatAdminDuration(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hours) return `${hours} h ${minutes} min`;
+    if (minutes) return `${minutes} min ${secs} s`;
+    return `${secs} s`;
+  }
+
+  function formatAdminDate(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    try { return new Date(n).toLocaleString('lv-LV'); } catch (_) { return '—'; }
+  }
+
+  function showMemberSongDetails(uid) {
+    if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+    const row = adminRows.find(item => item.uid === uid);
+    if (!row) return;
+    const panel = $('adminSongDetailPanel');
+    const body = $('adminSongDetailBody');
+    if (!panel || !body) return;
+
+    const grouped = new Map();
+    (row.songs || []).forEach(view => {
+      const title = String(view?.title || view?.songId || 'Nezināma dziesma');
+      const songId = String(view?.songId || title);
+      const key = `${songId}::${title}`;
+      const item = grouped.get(key) || { title, songId, opens: 0, seconds: 0, lastSeenAt: 0 };
+      item.opens += 1;
+      item.seconds += Math.max(0, Number(view?.durationSeconds) || 0);
+      item.lastSeenAt = Math.max(item.lastSeenAt, Number(view?.lastSeenAt || view?.openedAt) || 0);
+      grouped.set(key, item);
+    });
+    const songs = Array.from(grouped.values()).sort((a,b) => b.lastSeenAt - a.lastSeenAt);
+    const totalSeconds = songs.reduce((sum, item) => sum + item.seconds, 0);
+    $('adminSongDetailTitle').textContent = `Dziesmu pārskats — ${row.name}`;
+    $('adminSongDetailSummary').textContent =
+      `${row.email} · Kopā ${row.songViews} dziesmu atvēršanas · ${songs.length} dažādas dziesmas · Kopējais dziesmu skatīšanās laiks: ${formatAdminDuration(totalSeconds)}.`;
+    body.replaceChildren();
+
+    if (!songs.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 4;
+      td.textContent = 'Šim dalībniekam vēl nav reģistrētu dziesmu skatījumu.';
+      td.style.padding = '9px 5px';
+      tr.appendChild(td);
+      body.appendChild(tr);
+    } else {
+      songs.forEach(item => {
+        const tr = document.createElement('tr');
+        [item.title, String(item.opens), formatAdminDuration(item.seconds), formatAdminDate(item.lastSeenAt)].forEach((value, index) => {
+          const td = document.createElement('td');
+          td.textContent = value;
+          td.style.cssText = 'padding:8px 5px;border-bottom:1px solid #e2e8f0;vertical-align:top;' + (index === 1 || index === 2 ? 'text-align:right;white-space:nowrap;' : '');
+          tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+    }
+    panel.hidden = false;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  $('adminSongDetailBack')?.addEventListener('click', () => {
+    $('adminSongDetailPanel').hidden = true;
+  });
 
   function exportCsv() {
     const rows = [['Vārds','E-pasts','Apmeklējumi','Aktīvais laiks sekundēs','Dziesmu atvēršanas']];
@@ -10575,17 +10678,18 @@ function getNextAvailableId() {
     if (currentUser) renderAuthDiagnostics(currentUser, true);
     if (!currentUser) {
       $('adminStatsSummary').textContent = 'Vispirms sākuma ekrānā pieslēdzies ar administratora Google kontu.';
-      $('adminStatsBody').innerHTML = '<tr><td colspan="5">Nav autorizētas piekļuves.</td></tr>';
+      $('adminStatsBody').innerHTML = '<tr><td colspan="6">Nav autorizētas piekļuves.</td></tr>';
       return;
     }
     if (currentUser.uid !== ADMIN_UID) {
-      $('adminStatsSummary').textContent = 'Administratora konta pārbaude neizdevās. Atver sadaļu “Tehniskā informācija (administratoram)”, lai apskatītu pārbaudes datus.';
-      $('adminStatsBody').innerHTML = '<tr><td colspan="5">Dati netika nolasīti — administratora konta pārbaude neizdevās.</td></tr>';
+      $('adminStatsSummary').textContent = 'Administratora pārbaude: UID NESAKRĪT. E-pasts: ' + (currentUser.email || 'nav norādīts') + '; e-pasts verificēts: ' + (currentUser.emailVerified === true ? 'jā' : 'nē') + '; pašreizējais Firebase UID: ' + currentUser.uid + '; HTML administratora UID: ' + ADMIN_UID + '.';
+      $('adminStatsBody').innerHTML = '<tr><td colspan="6">Dati netika nolasīti — administratora konta pārbaude neizdevās.</td></tr>';
       return;
     }
     $('adminStatsSummary').textContent = 'Ielādē datus no Firebase…';
     try { await loadAdminStats(); } catch(e) { $('adminStatsSummary').textContent='Neizdevās ielādēt statistiku: ' + (e.message || e.code || e); }
   };
+  $('adminStatsBtn')?.addEventListener('click', openAdminStats);
   $('adminStatsSettingsBtn')?.addEventListener('click', openAdminStats);
   $('adminStatsRefresh')?.addEventListener('click', () => loadAdminStats().catch(e=>$('adminStatsSummary').textContent=e.message));
   $('adminStatsExport')?.addEventListener('click', exportCsv);
