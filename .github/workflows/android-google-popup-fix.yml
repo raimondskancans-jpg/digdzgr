@@ -1,0 +1,44 @@
+name: Patch Android Google sign-in
+on:
+  push:
+    branches:
+      - android-google-popup-fix
+    paths:
+      - .github/workflows/android-google-popup-fix.yml
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: android-google-popup-fix
+      - name: Change Android sign-in to popup first
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+          start = s.find("    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;")
+          marker = "    try:\n      const credential = await authMod.signInWithPopup(auth, provider);"
+          end = s.find(marker, start)
+          if start < 0 or end < 0:
+              raise SystemExit(f"Could not identify exact mobile block safely (start={start}, end={end}).")
+          block = s[start:end]
+          if "signInWithRedirect(auth, provider)" not in block or "sessionStorage.setItem('songbookPendingGoogleConsentChoice'" not in block:
+              raise SystemExit("Mobile block did not match expected code; no changes made.")
+          s = s[:start] + s[end:]
+          if "const isMobile" in s:
+              raise SystemExit("Unexpected second mobile detection remains; no changes made.")
+          p.write_text(s, encoding="utf-8")
+          print("OK: removed only the mobile redirect branch; popup and redirect fallback remain.")
+          PY
+      - name: Commit patch and remove temporary workflow
+        run: |
+          rm .github/workflows/android-google-popup-fix.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Fix Android Google sign-in popup flow"
+          git push origin android-google-popup-fix
