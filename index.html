@@ -734,15 +734,7 @@ Bet es staigāšu kā pa rudeni.
           <button type="button" id="communityWithdrawBtn" class="community-secondary-btn">Atsaukt piekrišanu un dzēst manus statistikas datus</button>
           <button type="button" id="communityLogoutBtn" class="community-secondary-btn">Izrakstīties</button>
           <div id="communityStatus" role="status" aria-live="polite" style="display: block; padding: 9px; margin-top: 10px; border-radius: 8px; background: rgb(255, 244, 214); color: rgb(50, 16, 24);">✓ Piekrišanas izvēle veiksmīgi saglabāta.</div>
-          <div id="communityAuthDiagnostics" hidden style="display: none; padding: 9px; margin-top: 7px; border: 1px solid rgb(187, 187, 187); border-radius: 8px; background: rgb(247, 247, 247); color: rgb(34, 34, 34); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere;">
-            <strong>Google konta pārbaude</strong><br>
-            <span id="communityAuthEmail">Google e-pasts: belmondo2605@gmail.com</span><br>
-            <span id="communityAuthVerified">E-pasta pārbaude: JĀ — verificēts</span><br>
-            <span id="communityAuthUid">Firebase UID: 7Nso3H11QfcFGAiVrXyEuVnvvii1</span><br>
-            <span id="communityAuthAdminMatch">Administratora UID: SAKRĪT (HTML: 7Nso3H11QfcFGAiVrXyEuVnvvii1)</span>
-          </div>
-          <button type="button" id="adminStatsBtn" class="community-admin-btn">Administratora apmeklētāju statistika</button>
-        </div>
+</div>
       </section>
 
       <button class="touch-btn" onclick="showPage(3)">
@@ -10294,9 +10286,6 @@ function getNextAvailableId() {
     show('communityWithdrawBtn', signed && !!consent);
     show('communityLogoutBtn', signed);
     const isAdmin = signed && currentUser.uid === ADMIN_UID;
-    show('adminStatsBtn', isAdmin);
-    // Šī poga paliek redzama administratora iestatījumos; datu piekļuvi
-    // joprojām stingri pārbauda openAdminStats() un Firebase noteikumi.
     if (!preserveConsentChecks) {
       if ($('analyticsConsent')) $('analyticsConsent').checked = !!consent?.analytics;
       if ($('emailConsent')) $('emailConsent').checked = !!consent?.emailContact;
@@ -10597,7 +10586,6 @@ function getNextAvailableId() {
     $('adminStatsSummary').textContent = 'Ielādē datus no Firebase…';
     try { await loadAdminStats(); } catch(e) { $('adminStatsSummary').textContent='Neizdevās ielādēt statistiku: ' + (e.message || e.code || e); }
   };
-  $('adminStatsBtn')?.addEventListener('click', openAdminStats);
   $('adminStatsSettingsBtn')?.addEventListener('click', openAdminStats);
   $('adminStatsRefresh')?.addEventListener('click', () => loadAdminStats().catch(e=>$('adminStatsSummary').textContent=e.message));
   $('adminStatsExport')?.addEventListener('click', exportCsv);
