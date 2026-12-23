@@ -63,15 +63,15 @@ jobs:
           if s.count(old) != 1:
               raise SystemExit(f"Expected one controls block, found {s.count(old)}")
           s = s.replace(old, new, 1)
-          old_tail = """              updateConsentButton();
-            };
+          old_tail = """    updateConsentButton();
+  };
 
-            async function initFirebase()"""
-          new_tail = """              updateConsentButton();
-              updateCommunityOpenButton();
-            };
+  async function initFirebase()"""
+          new_tail = """    updateConsentButton();
+    updateCommunityOpenButton();
+  };
 
-            async function initFirebase()"""
+  async function initFirebase()"""
           if s.count(old_tail) != 1:
               raise SystemExit(f"Expected one controls tail, found {s.count(old_tail)}")
           s = s.replace(old_tail, new_tail, 1)
