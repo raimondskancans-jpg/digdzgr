@@ -73,3 +73,5 @@ jobs:
           git add index.html
           git commit -m "Fix Android Google sign-in redirect"
           git push origin test-google-auth
+
+# Trigger patch workflow
