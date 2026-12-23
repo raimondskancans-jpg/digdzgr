@@ -51,9 +51,10 @@ jobs:
           s = s[:cb_line] + indent + redirect + s[cb_line:]
           start = s.find("const selectedBeforeLogin = {")
           if start < 0: raise SystemExit("Google sign-in choice block not found")
-          trypos = s.find("try {\\n", start)
-          popup = s.find("const credential = await authMod.signInWithPopup(auth, provider);", trypos)
-          if trypos < 0 or popup < 0: raise SystemExit("Google popup call not found")
+          popup = s.find("signInWithPopup(auth, provider)", start)
+          if popup < 0: raise SystemExit("Google popup call not found")
+          trypos = s.rfind("try {", start, popup)
+          if trypos < 0: raise SystemExit("Popup try block not found")
           tryline = s.rfind("\\n", 0, trypos) + 1
           signin_indent = s[tryline:trypos]
           mobile = """const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || navigator.userAgentData?.mobile === true;
