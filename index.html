@@ -547,7 +547,7 @@
     .community-check input { flex:0 0 auto; margin-top:2px; width:17px; height:17px; }
     .community-action-btn { background:#7a121c; color:#fff; margin-top:8px; transition:background .2s ease,color .2s ease; }
     .community-action-btn.community-approved-btn { background:#218838; color:#fff; box-shadow:0 3px 12px #21883844; }
-    .community-account-row { display:flex; gap:7px; align-items:stretch; margin-top:8px; }
+    .community-account-row { display:flex; gap:7px; align-items:stretch; margin-top:0; }
     .community-account-row button { flex:1 1 0; width:auto; min-width:0; margin:0; padding:9px 7px; border-radius:10px; font-size:12px; line-height:1.2; }
     .community-account-more { border:1px solid #7a121c; background:#fff; color:#7a121c; font-weight:700; }
     .community-account-details { margin-top:9px; padding-top:8px; border-top:1px solid #eadadd; }
@@ -731,19 +731,19 @@ Bet es staigāšu kā pa rudeni.
 
 
       <section id="communityAccess" aria-label="Dziesmu grāmatas kopiena">
-        <button type="button" id="communityOpenBtn" class="community-main-btn">Pievienoties dziesmu grāmatas kopienai</button>
-        <div id="communityPanel" class="community-panel" hidden="">
-          <div id="communityOptions">
+        <button type="button" id="communityOpenBtn" class="community-main-btn" hidden="">Google konts</button>
+        <div id="communityPanel" class="community-panel">
+          <div id="communityOptions" hidden="">
             <p class="community-intro">Google konts ļauj pievienoties dziesmu grāmatas kopienai. Tu pats izvēlies, vai atļaut apmeklējumu un dziesmu skatījumu statistiku un vai atsevišķi atļaut saziņu pa e-pastu. Abas izvēles ir brīvprātīgas. Dziesmu grāmatu vari lietot arī bez konta.</p>
             <label class="community-check"><input type="checkbox" id="analyticsConsent"> Piekrītu apmeklējumu un dziesmu skatījumu statistikas uzskaitei.</label>
             <label class="community-check"><input type="checkbox" id="emailConsent"> Atsevišķi piekrītu izmantot manu e-pastu saziņai.</label>
-            <button type="button" id="communityLoginBtn" class="community-action-btn">Turpināt ar Google</button>
           </div>
           <div class="community-account-row">
-            <button type="button" id="communitySaveConsentBtn" class="community-action-btn" title="Saglabāt izvēlēto piekrišanu" hidden="">Apstiprināt piekrišanas izvēli</button>
+            <button type="button" id="communityLoginBtn" class="community-action-btn">Pieslēgties ar Google</button>
+            <button type="button" id="communitySaveConsentBtn" class="community-action-btn" title="Saglabāt izvēlēto piekrišanu" hidden="" aria-hidden="true">Apstiprināt piekrišanas izvēli</button>
             <button type="button" id="communityMoreBtn" class="community-account-more" hidden="" aria-expanded="false">Izrakstīties / mainīt kontu</button>
           </div>
-          <div id="communityAccountDetails" class="community-account-details" hidden="">
+          <div id="communityAccountDetails" class="community-account-details" hidden="" aria-hidden="true">
             <button type="button" id="communityWithdrawBtn" class="community-secondary-btn" hidden="">Atsaukt piekrišanu un dzēst manus statistikas datus</button>
             <button type="button" id="communityLogoutBtn" class="community-secondary-btn" hidden="">Izrakstīties no Google konta</button>
             <div id="communityAuthDiagnostics" hidden="" style="display: none; padding: 9px; margin-top: 7px; border: 1px solid rgb(187, 187, 187); border-radius: 8px; background: rgb(247, 247, 247); color: rgb(34, 34, 34); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere;">
@@ -755,7 +755,7 @@ Bet es staigāšu kā pa rudeni.
             </div>
             <button type="button" id="adminStatsBtn" class="community-admin-btn" hidden="" style="display:none">Administratora apmeklētāju statistika</button>
           </div>
-          <div id="communityStatus" role="status" aria-live="polite" style="display: block; padding: 9px; margin-top: 10px; border-radius: 8px; background: rgb(255, 244, 214); color: rgb(50, 16, 24);">Google pieteikšanās ir gatava. Ja vēlies pievienoties kopienai, izvēlies piekrišanu un nospied redzamo pogu “Turpināt ar Google”. Dziesmu grāmatu vari lietot arī bez konta.</div>
+          <div id="communityStatus" role="status" aria-live="polite" hidden="" style="display:none; padding: 9px; margin-top: 10px; border-radius: 8px; background: rgb(255, 244, 214); color: rgb(50, 16, 24);">Google pieteikšanās ir gatava. Ja vēlies pievienoties kopienai, izvēlies piekrišanu un nospied redzamo pogu “Turpināt ar Google”. Dziesmu grāmatu vari lietot arī bez konta.</div>
         </div>
       </section>
 
@@ -10328,18 +10328,18 @@ function getNextAvailableId() {
     const signed = !!currentUser;
     const needsConsentSetup = signed && (!!pendingConsentChoice || !consent);
     show('communityLoginBtn', !signed);
-    show('communitySaveConsentBtn', signed);
+    show('communitySaveConsentBtn', false);
     show('communityMoreBtn', signed);
-    show('communityWithdrawBtn', signed && !!consent);
+    show('communityWithdrawBtn', false);
     show('communityLogoutBtn', signed);
     const options = $('communityOptions');
-    if (options) options.hidden = signed && !needsConsentSetup && !communityAccountDetailsOpen;
+    if (options) options.hidden = true;
     const details = $('communityAccountDetails');
-    if (details) details.hidden = !signed || !communityAccountDetailsOpen;
+    if (details) details.hidden = true;
     const moreButton = $('communityMoreBtn');
     if (moreButton) {
       moreButton.setAttribute('aria-expanded', communityAccountDetailsOpen ? 'true' : 'false');
-      moreButton.textContent = communityAccountDetailsOpen ? 'Aizvērt konta iestatījumus' : 'Izrakstīties / mainīt kontu';
+      moreButton.textContent = 'Izrakstīties / mainīt kontu';
     }
     const isAdmin = signed && currentUser.uid === ADMIN_UID;
     show('adminStatsBtn', isAdmin);
@@ -10766,9 +10766,13 @@ function getNextAvailableId() {
   $('communitySaveConsentBtn')?.addEventListener('click', async () => {
     try { await saveConsent(); } catch (e) { status('Neizdevās saglabāt izvēli: ' + (e.message || e.code || e)); }
   });
-  $('communityMoreBtn')?.addEventListener('click', () => {
-    communityAccountDetailsOpen = !communityAccountDetailsOpen;
-    setControls(true);
+  $('communityMoreBtn')?.addEventListener('click', async () => {
+    try {
+      await signOut();
+      status('');
+    } catch (e) {
+      status('Neizdevās izrakstīties: ' + (e.message || e.code || e));
+    }
   });
   $('analyticsConsent')?.addEventListener('change', updateConsentButton);
   $('emailConsent')?.addEventListener('change', updateConsentButton);
