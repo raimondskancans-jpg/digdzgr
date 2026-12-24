@@ -559,6 +559,8 @@
     .community-account-bar[hidden] { display:none !important; }
     #communityAccountLabel { min-width:0; overflow-wrap:anywhere; }
     .community-account-switch { flex:0 0 auto; border:1px solid #d5d5d5; border-radius:6px; padding:4px 7px; background:#f7f7f7; color:#555; font-size:10px; font-weight:600; }
+    .community-account-toggle { display:block; width:max-content; max-width:100%; margin:3px auto 6px; }
+    .community-account-toggle[hidden] { display:none !important; }
     #communityStatus { font-size:12px; line-height:1.4; margin-top:8px; overflow-wrap:anywhere; }
     #communityAuthDiagnostics,#adminStatsBtn,#adminStatsAuthDiagnostics { display:none; }
     #adminStatsModal { display:none; position:fixed; z-index:10020; inset:0; background:#0009; padding:12px; align-items:center; justify-content:center; }
@@ -742,9 +744,10 @@ Bet es staigāšu kā pa rudeni.
           <button type="button" id="communityOpenBtn" class="community-main-btn">Pievienoties dziesmu grāmatas kopienai</button>
           <button type="button" id="communityWithdrawBtn" class="community-withdraw-main" hidden="">Atsaukt piekrišanu</button>
         </div>
+        <button type="button" id="communityAccountToggleBtn" class="community-account-switch community-account-toggle" hidden="">Izrakstīties / mainīt kontu</button>
         <div id="communityAccountBar" class="community-account-bar" hidden="" aria-live="polite">
           <span id="communityAccountLabel">Google konts</span>
-          <button type="button" id="communitySwitchAccountBtn" class="community-account-switch">Izrakstīties / mainīt kontu</button>
+          <button type="button" id="communitySwitchAccountBtn" class="community-account-switch">Izrakstīties un izvēlēties citu kontu</button>
         </div>
         <div id="communityPanel" class="community-panel" hidden="">
           <p class="community-intro">Google konts ļauj pievienoties dziesmu grāmatas kopienai. Tu pats izvēlies, vai atļaut apmeklējumu un dziesmu skatījumu statistiku un vai atsevišķi atļaut saziņu pa e-pastu. Abas izvēles ir brīvprātīgas. Dziesmu grāmatu vari lietot arī bez konta.</p>
@@ -10320,6 +10323,7 @@ function getNextAvailableId() {
   let heartbeat = null, lastSongId = null, lastSongTitle = '';
   let adminRows = [];
   let pendingConsentChoice = null;
+  let accountDetailsOpen = false;
 
   const show = (id, yes) => { const el = $(id); if (el) el.hidden = !yes; };
   const updateConsentButton = () => {
@@ -10346,7 +10350,8 @@ function getNextAvailableId() {
     show('communityLoginBtn', !signed);
     show('communitySaveConsentBtn', signed);
     show('communityLogoutBtn', false);
-    show('communityAccountBar', signed);
+    show('communityAccountToggleBtn', signed);
+    show('communityAccountBar', signed && accountDetailsOpen);
     const accountLabel = $('communityAccountLabel');
     if (accountLabel) accountLabel.textContent = signed ? ('Pieslēgts: ' + (currentUser.email || currentUser.displayName || 'Google konts')) : '';
     const isAdmin = signed && isAdminUser(currentUser);
@@ -10361,7 +10366,6 @@ function getNextAvailableId() {
       if ($('emailConsent')) $('emailConsent').checked = !!consent?.emailContact;
     }
     updateConsentButton();
-    if (hasActiveConsent && $('communityPanel')) $('communityPanel').hidden = true;
   };
 
   async function initFirebase() {
@@ -10384,6 +10388,9 @@ function getNextAvailableId() {
     }
     authMod.onAuthStateChanged(auth, async user => {
       currentUser = user || null;
+      accountDetailsOpen = false;
+      const accountToggle = $('communityAccountToggleBtn');
+      if (accountToggle) accountToggle.textContent = 'Izrakstīties / mainīt kontu';
       // Jau autentificētam dalībniekam QR sākuma pārklājums nav jāparāda atkārtoti.
       if (user) {
         if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
@@ -10490,7 +10497,7 @@ function getNextAvailableId() {
     pendingConsentChoice = null;
     if (analytics) startTracking();
     setControls();
-    if (analytics || emailContact) $('communityPanel').hidden = true;
+    $('communityPanel').hidden = true;
     status('✓ Piekrišanas izvēle veiksmīgi saglabāta.');
     } catch (e) {
       status('KĻŪDA — piekrišanu neizdevās saglabāt: ' + (e.message || e.code || e));
@@ -10531,6 +10538,7 @@ function getNextAvailableId() {
     stopTracking();
     const authMod = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js');
     await authMod.signOut(auth);
+    accountDetailsOpen = false;
     // Pēc izrakstīšanās atveram pieteikšanās paneli, lai var uzreiz izvēlēties otru Google kontu.
     if ($('communityPanel')) $('communityPanel').hidden = false;
     status('Izrakstījies. Tagad vari izvēlēties “Turpināt ar Google” un pieslēgties ar citu kontu.');
@@ -10771,8 +10779,8 @@ function getNextAvailableId() {
   }
 
   $('communityOpenBtn')?.addEventListener('click', () => {
-    const hasActiveConsent = !!currentUser && (consent?.analytics === true || consent?.emailContact === true);
-    if (hasActiveConsent) return;
+    // Arī pēc piekrišanas apstiprināšanas paneli var atvērt atkārtoti,
+    // lai apskatītu vai mainītu izvēli.
     $('communityPanel').hidden = !$('communityPanel').hidden;
   });
   $('communityLoginBtn')?.addEventListener('click', async () => {
@@ -10790,6 +10798,12 @@ function getNextAvailableId() {
     try { await withdrawAndDelete(); } catch (e) { status('Datu dzēšana neizdevās: ' + (e.message || e.code || e)); }
   });
   $('communityLogoutBtn')?.addEventListener('click', () => signOut().catch(e=>status(e.message)));
+  $('communityAccountToggleBtn')?.addEventListener('click', () => {
+    accountDetailsOpen = !accountDetailsOpen;
+    show('communityAccountBar', !!currentUser && accountDetailsOpen);
+    const toggle = $('communityAccountToggleBtn');
+    if (toggle) toggle.textContent = accountDetailsOpen ? 'Aizvērt konta informāciju' : 'Izrakstīties / mainīt kontu';
+  });
   $('communitySwitchAccountBtn')?.addEventListener('click', () => signOut().catch(e=>status('Neizdevās izrakstīties: ' + (e.message || e.code || e))));
   const openAdminStats = async () => {
     $('adminStatsModal').style.display='flex';
