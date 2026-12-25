@@ -761,6 +761,8 @@ Bet es staigāšu kā pa rudeni.
               <span id="communityAuthAdminMatch"></span>
             </div>
             <button type="button" id="adminStatsBtn" class="community-admin-btn" hidden="" style="display:none">Administratora apmeklētāju statistika</button>
+            <button type="button" id="adminFirebaseDiagBtn" class="community-admin-btn" hidden="" style="display:none;margin-top:7px">Pārbaudīt Firebase saglabāšanu</button>
+            <div id="adminFirebaseDiagResult" role="status" aria-live="polite" hidden="" style="display:none;padding:10px;margin-top:8px;border:1px solid #94a3b8;border-radius:8px;background:#f8fafc;color:#172033;font-size:12px;line-height:1.5;overflow-wrap:anywhere"></div>
           </div>
           <div id="communityStatus" role="status" aria-live="polite" hidden="" style="display:none; padding: 9px; margin-top: 10px; border-radius: 8px; background: rgb(255, 244, 214); color: rgb(50, 16, 24);">Google pieteikšanās ir gatava. Ja vēlies pievienoties kopienai, izvēlies piekrišanu un nospied redzamo pogu “Turpināt ar Google”. Dziesmu grāmatu vari lietot arī bez konta.</div>
         </div>
@@ -10370,6 +10372,11 @@ function getNextAvailableId() {
       adminButton.hidden = !isAdmin;
       adminButton.style.display = isAdmin && communityAccountDetailsOpen ? 'block' : 'none';
     }
+    const diagButton = $('adminFirebaseDiagBtn');
+    if (diagButton) {
+      diagButton.hidden = !isAdmin;
+      diagButton.style.display = isAdmin && communityAccountDetailsOpen ? 'block' : 'none';
+    }
     renderAuthDiagnostics(currentUser);
 
     if (!preserveConsentChecks) {
@@ -10778,6 +10785,88 @@ function getNextAvailableId() {
     $('adminSongDetailPanel').hidden = true;
   });
 
+  async function runFirebaseDiagnostic() {
+    const button = $('adminFirebaseDiagBtn');
+    const output = $('adminFirebaseDiagResult');
+    const showResult = (message, ok = false) => {
+      if (!output) return;
+      output.hidden = false;
+      output.style.display = 'block';
+      output.style.background = ok ? '#ecfdf5' : '#fff7ed';
+      output.style.borderColor = ok ? '#86efac' : '#fdba74';
+      output.textContent = message;
+    };
+    if (!currentUser || !isAdminUser()) {
+      showResult('PĀRBAUDE APTURĒTA: nav apstiprināta administratora Google sesija.');
+      return;
+    }
+    if (button) { button.disabled = true; button.textContent = 'Pārbaudu…'; }
+    showResult('1/4 — Pārbaudu Firebase savienojumu…');
+    let originalConsent;
+    let hadConsent = false;
+    let testStarted = false;
+    const consentPath = `visitorStats/members/${currentUser.uid}/consent`;
+    try {
+      const { ref, get, set, remove } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
+
+      const connectedSnap = await get(ref(db, '.info/connected'));
+      if (connectedSnap.val() !== true) {
+        throw new Error('Firebase Realtime Database nav savienots (.info/connected = false). Pārbaudi interneta savienojumu un Firebase inicializāciju.');
+      }
+
+      showResult('2/4 — Savienojums darbojas. Pārbaudu piekrišanas ieraksta nolasīšanu…');
+      const consentRef = ref(db, consentPath);
+      const before = await get(consentRef);
+      hadConsent = before.exists();
+      originalConsent = before.val();
+
+      showResult('3/4 — Pārbaudu rakstīšanu tajā pašā datubāzes ceļā, ko izmanto piekrišanas saglabāšana…');
+      const testValue = hadConsent
+        ? originalConsent
+        : { analytics: false, emailContact: false, updatedAt: now() };
+      testStarted = true;
+      await set(consentRef, testValue);
+
+      const after = await get(consentRef);
+      if (!after.exists() || JSON.stringify(after.val()) !== JSON.stringify(testValue)) {
+        throw new Error('Firebase pieņēma rakstīšanu, bet nolasītais ieraksts nesakrīt ar pārbaudes vērtību.');
+      }
+
+      showResult('4/4 — Rakstīšana un nolasīšana izdevās. Atjaunoju sākotnējo ierakstu…');
+      if (hadConsent) await set(consentRef, originalConsent);
+      else await remove(consentRef);
+      testStarted = false;
+
+      showResult(
+        'PĀRBAUDE IZDEVĀS.\n' +
+        '• Firebase savienojums: kārtībā.\n' +
+        '• Piekrišanas ieraksta nolasīšana: atļauta.\n' +
+        '• Piekrišanas ieraksta rakstīšana: atļauta.\n' +
+        '• Sākotnējais ieraksts: atjaunots (testa dati nav atstāti).\n\n' +
+        'Secinājums: Firebase piekrišanas saglabāšanas ceļš darbojas. Ja apmeklētāju statistika neparādās, jāpārbauda sesiju reģistrēšanas nosacījumi un administratora izslēgšana no statistikas.',
+        true
+      );
+    } catch (e) {
+      let cleanupNote = '';
+      if (testStarted) {
+        try {
+          const { ref, set, remove } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
+          const consentRef = ref(db, consentPath);
+          if (hadConsent) await set(consentRef, originalConsent);
+          else await remove(consentRef);
+          cleanupNote = '\nSākotnējais ieraksts atjaunots.';
+        } catch (cleanupError) {
+          cleanupNote = '\nUZMANĪBU: automātiskā atjaunošana neizdevās: ' + (cleanupError.code || cleanupError.message || cleanupError);
+        }
+      }
+      const code = e?.code ? ` (${e.code})` : '';
+      showResult('PĀRBAUDE NEIZDEVĀS' + code + ':\n' + (e?.message || String(e)) + cleanupNote);
+      console.error('Firebase diagnostikas pārbaude', e);
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'Pārbaudīt Firebase saglabāšanu'; }
+    }
+  }
+
   function exportCsv() {
     const rows = [['Vārds','E-pasts','Apmeklējumi','Aktīvais laiks sekundēs','Dziesmu atvēršanas']];
     adminRows.forEach(r=>rows.push([r.name,r.email,r.visits,Math.round(r.seconds),r.songViews]));
@@ -10831,6 +10920,7 @@ function getNextAvailableId() {
     $('adminStatsSummary').textContent = 'Ielādē datus no Firebase…';
     try { await loadAdminStats(); } catch(e) { $('adminStatsSummary').textContent='Neizdevās ielādēt statistiku: ' + (e.message || e.code || e); }
   };
+  $('adminFirebaseDiagBtn')?.addEventListener('click', () => runFirebaseDiagnostic());
   $('adminStatsBtn')?.addEventListener('click', openAdminStats);
   $('adminStatsSettingsBtn')?.addEventListener('click', openAdminStats);
   $('adminStatsRefresh')?.addEventListener('click', () => loadAdminStats().catch(e=>$('adminStatsSummary').textContent=e.message));
