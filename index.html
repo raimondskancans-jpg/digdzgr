@@ -7265,7 +7265,7 @@ latvijas nacionālās bibliotēkas krājumā saglabāts “čikāgas piecīšu�
 
   <script>
     const APP_KEY_UNIQUE = "raimondskancans_dziesmugramata_data_2026";
-    const SONGBOOK_BUILD_ID = '2026-12-25-uid-fix-r1';
+    const SONGBOOK_BUILD_ID = '2026-12-25-uid-diagnostic-r2';
     window.__SONGBOOK_BUILD_ID = SONGBOOK_BUILD_ID;
 
     // KATRA HTML FAILA DATI IR ATSEVIŠĶI. Tas ir kritiski svarīgi Android telefonā:
@@ -10273,7 +10273,7 @@ function getNextAvailableId() {
 (() => {
   const ADMIN_UID = 'IP8fNFQeTEXUXO920C1rbNPPSIO2';
   const isAdminUser = (user = currentUser) => !!user && user.uid === ADMIN_UID;
-  const SONGBOOK_BUILD_ID = '2026-12-25-uid-fix-r1';
+  const SONGBOOK_BUILD_ID = '2026-12-25-uid-diagnostic-r2';
   const CONFIG = {
     apiKey: 'AIzaSyA5AxDnEhA3kYFuTxscoQj0AC9lLKO-nRs',
     authDomain: 'digitala-dziesmu-gramata.firebaseapp.com',
@@ -10812,7 +10812,15 @@ function getNextAvailableId() {
       return;
     }
     if (currentUser.uid !== ADMIN_UID) {
-      $('adminStatsSummary').textContent = 'Administratora pārbaude: UID NESAKRĪT. E-pasts: ' + (currentUser.email || 'nav norādīts') + '; e-pasts verificēts: ' + (currentUser.emailVerified === true ? 'jā' : 'nē') + '; pašreizējais Firebase UID: ' + currentUser.uid + '; HTML administratora UID: ' + ADMIN_UID + '.';
+      const actualUid = String(currentUser.uid);
+      const expectedUid = String(ADMIN_UID);
+      const charCodes = value => Array.from(value).map((ch, index) => index + ':' + ch + '=U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' | ');
+      $('adminStatsSummary').textContent = 'UID salīdzinājums: ' + (actualUid === expectedUid ? 'VIENĀDI' : 'ATŠĶIRAS') +
+        '. Firebase UID garums: ' + actualUid.length + '; HTML UID garums: ' + expectedUid.length +
+        '; Firebase UID: ' + JSON.stringify(actualUid) + '; HTML UID: ' + JSON.stringify(expectedUid) +
+        '; Firebase rakstzīmes: ' + charCodes(actualUid) + '; HTML rakstzīmes: ' + charCodes(expectedUid) +
+        '. E-pasts: ' + (currentUser.email || 'nav norādīts') + '; verificēts: ' + (currentUser.emailVerified === true ? 'jā' : 'nē') +
+        '; versija: ' + SONGBOOK_BUILD_ID + '.';
       $('adminStatsBody').innerHTML = '<tr><td colspan="6">Dati netika nolasīti — administratora konta pārbaude neizdevās.</td></tr>';
       return;
     }
