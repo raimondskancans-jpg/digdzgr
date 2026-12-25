@@ -1,0 +1,109 @@
+name: Fix first-screen button visibility after consent
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fix-first-screen-button-visibility.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Correct consent-gated button visibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+
+          old = """    .community-account-more { border:1px solid #7a121c; background:#fff; color:#7a121c; font-weight:700; }"""
+          new = """    .community-account-more { border:1px solid #d5b45b; background:#f0d477; color:#4e3b0d; font-weight:800; box-shadow:0 2px 7px #80651b1c; }
+              .community-open-contents-btn:active,.community-account-more:active { transform:translateY(1px); filter:brightness(.97); }
+              .community-account-row button { min-height:42px; display:flex; align-items:center; justify-content:center; text-align:center; white-space:normal; overflow-wrap:anywhere; }
+              .community-account-row button[hidden] { display:none !important; }
+              @media (max-width:360px) { .community-account-row { gap:5px; } .community-account-row button { padding:8px 5px; font-size:11px; } }"""
+          if s.count(old) != 1:
+              raise SystemExit(f"yellow-button CSS anchor count {s.count(old)}")
+          s = s.replace(old, new, 1)
+
+          start = s.find("  const setControls = (preserveConsentChecks = false) => {")
+          end_marker = "    updateConsentButton();\n  };"
+          end = s.find(end_marker, start)
+          if start < 0 or end < 0:
+              raise SystemExit("setControls function not found")
+          end += len(end_marker)
+
+          new_func = """  const setControls = (preserveConsentChecks = false) => {
+              const signed = !!currentUser;
+              const hasSavedConsent = !!consent &&
+                typeof consent.analytics === 'boolean' &&
+                typeof consent.emailContact === 'boolean';
+              const needsConsentSetup = signed && (!!pendingConsentChoice || !hasSavedConsent);
+
+              // Bez konta redzama Google poga; pēc pieslēgšanās vispirms piekrišanas izvēle.
+              // Tikai pēc saglabātas izvēles parādās zaļā satura un dzeltenā konta poga.
+              show('communityLoginBtn', !signed);
+              show('communitySaveConsentBtn', needsConsentSetup);
+              show('communityContentsBtn', signed && !needsConsentSetup);
+              show('communityMoreBtn', signed && !needsConsentSetup);
+              show('communityWithdrawBtn', false);
+              show('communityLogoutBtn', signed);
+
+              const options = $('communityOptions');
+              if (options) options.hidden = !needsConsentSetup;
+              const details = $('communityAccountDetails');
+              if (details) details.hidden = true;
+
+              const moreButton = $('communityMoreBtn');
+              if (moreButton) {
+                moreButton.setAttribute('aria-expanded', 'false');
+                moreButton.textContent = 'Izrakstīties / mainīt kontu';
+              }
+
+              const isAdmin = signed && currentUser.uid === ADMIN_UID;
+              show('adminStatsBtn', isAdmin);
+              const adminButton = $('adminStatsBtn');
+              if (adminButton) {
+                adminButton.hidden = !isAdmin;
+                adminButton.style.display = isAdmin && communityAccountDetailsOpen ? 'block' : 'none';
+              }
+              renderAuthDiagnostics(currentUser);
+
+              if (!preserveConsentChecks) {
+                if ($('analyticsConsent')) $('analyticsConsent').checked = !!consent?.analytics;
+                if ($('emailConsent')) $('emailConsent').checked = !!consent?.emailContact;
+              }
+              updateConsentButton();
+            };"""
+          s = s[:start] + new_func + s[end:]
+
+          required = [
+            'id="communityContentsBtn"',
+            "show('communityContentsBtn', signed && !needsConsentSetup);",
+            "show('communitySaveConsentBtn', needsConsentSetup);",
+            "background:#f0d477",
+            "background:#347b55"
+          ]
+          for item in required:
+              if item not in s:
+                  raise SystemExit("Verification failed: " + item)
+
+          p.write_text(s, encoding="utf-8")
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+          subprocess.run(["git", "add", "index.html"], check=True)
+          subprocess.run(["git", "commit", "-m", "Show green contents button after consent is saved"], check=True)
+          subprocess.run(["git", "push", "origin", "main"], check=True)
+
+          Path(".github/workflows/restore-first-screen-contents.yml").unlink(missing_ok=True)
+          Path(".github/workflows/fix-first-screen-button-visibility.yml").unlink()
+          subprocess.run(["git", "add", "-u", ".github/workflows"], check=True)
+          subprocess.run(["git", "commit", "-m", "Remove temporary first-screen repair workflows"], check=True)
+          subprocess.run(["git", "push", "origin", "main"], check=True)
+          PY
