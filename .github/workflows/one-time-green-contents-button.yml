@@ -1,0 +1,59 @@
+name: Restore green contents button
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/one-time-green-contents-button.yml'
+permissions:
+  contents: write
+jobs:
+  restore-button:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Restore first-screen green contents button
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("index.html")
+          s = p.read_text(encoding="utf-8")
+          replacements = [
+              (
+                  ".community-account-more { border:1px solid #7a121c; background:#fff; color:#7a121c; font-weight:700; }\n    .community-account-details",
+                  ".community-account-more { border:1px solid #7a121c; background:#fff; color:#7a121c; font-weight:700; }\n    .community-open-contents-btn { border:1px solid #2f7650; background:#347b55; color:#fff; font-weight:800; box-shadow:0 2px 7px #1f5b3a22; }\n    .community-open-contents-btn:active { transform:translateY(1px); filter:brightness(.97); }\n    .community-account-details"
+              ),
+              (
+                  '<button type="button" id="communitySaveConsentBtn" class="community-action-btn" title="Saglabāt izvēlēto piekrišanu" hidden="" aria-hidden="true">Apstiprināt piekrišanas izvēli</button>\n            <button type="button" id="communityMoreBtn"',
+                  '<button type="button" id="communitySaveConsentBtn" class="community-action-btn" title="Saglabāt izvēlēto piekrišanu" hidden="" aria-hidden="true">Apstiprināt piekrišanas izvēli</button>\n            <button type="button" id="communityContentsBtn" class="community-account-row-btn community-open-contents-btn" hidden="" aria-label="Atvērt satura rādītāju">Atvērt satura rādītāju</button>\n            <button type="button" id="communityMoreBtn"'
+              ),
+              (
+                  "show('communitySaveConsentBtn', false);\n    show('communityMoreBtn', signed);",
+                  "show('communitySaveConsentBtn', false);\n    show('communityContentsBtn', signed);\n    show('communityMoreBtn', signed);"
+              ),
+              (
+                  "  $('communityOpenBtn')?.addEventListener('click', () => {\n    $('communityPanel').hidden = !$('communityPanel').hidden;\n  });\n  $('communityLoginBtn')",
+                  "  $('communityOpenBtn')?.addEventListener('click', () => {\n    $('communityPanel').hidden = !$('communityPanel').hidden;\n  });\n  $('communityContentsBtn')?.addEventListener('click', () => {\n    showPage(3);\n  });\n  $('communityLoginBtn')"
+              )
+          ]
+          for old, new in replacements:
+              count = s.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one occurrence, found {count}: {old[:90]!r}")
+              s = s.replace(old, new, 1)
+          if s.count('id="communityContentsBtn"') != 1:
+              raise SystemExit("Contents button verification failed")
+          if "show('communityContentsBtn', signed);" not in s:
+              raise SystemExit("Visibility logic verification failed")
+          p.write_text(s, encoding="utf-8")
+          PY
+      - name: Remove one-time workflow
+        run: rm .github/workflows/one-time-green-contents-button.yml
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html .github/workflows/one-time-green-contents-button.yml
+          git commit -m "Atjaunot zaļo satura rādītāja pogu sākuma ekrānā"
+          git push origin main
