@@ -7258,7 +7258,7 @@ latvijas nacionālās bibliotēkas krājumā saglabāts “čikāgas piecīšu�
 
   <script>
     const APP_KEY_UNIQUE = "raimondskancans_dziesmugramata_data_2026";
-    const SONGBOOK_BUILD_ID = '2026-12-23-google-return-r2';
+    const SONGBOOK_BUILD_ID = '2026-12-25-r1';
     window.__SONGBOOK_BUILD_ID = SONGBOOK_BUILD_ID;
 
     // KATRA HTML FAILA DATI IR ATSEVIŠĶI. Tas ir kritiski svarīgi Android telefonā:
@@ -10264,7 +10264,8 @@ function getNextAvailableId() {
 
 <script type="module">
 (() => {
-  const ADMIN_UID = 'lP8fNFQeTEXUXO92OC1rbNPPSIO2';
+  const ADMIN_UID = 'LP8fNFQeTEXUXO920C1rbNPPSIO2';
+  const isAdminUser = (user = currentUser) => !!user && user.uid === ADMIN_UID;
   const SONGBOOK_BUILD_ID = '2026-12-23-r1';
   const CONFIG = {
     apiKey: 'AIzaSyA5AxDnEhA3kYFuTxscoQj0AC9lLKO-nRs',
@@ -10403,7 +10404,7 @@ function getNextAvailableId() {
         try {
           const snap = await dbMod.get(dbMod.ref(db, `visitorStats/members/${user.uid}/consent`));
           consent = snap.exists() ? snap.val() : null;
-          if (consent?.analytics === true) startTracking();
+          if (consent?.analytics === true && !isAdminUser(user)) startTracking();
           status('Google konts pieslēgts.');
           renderAuthDiagnostics(user);
         } catch (e) {
@@ -10474,7 +10475,7 @@ function getNextAvailableId() {
     }
     consent = { analytics, emailContact, updatedAt: now() };
     pendingConsentChoice = null;
-    if (analytics) startTracking();
+    if (analytics && !isAdminUser()) startTracking();
     setControls();
     status('✓ Piekrišanas izvēle veiksmīgi saglabāta.');
     } catch (e) {
@@ -10537,13 +10538,13 @@ function getNextAvailableId() {
   }
 
   async function writeSession() {
-    if (!currentUser || consent?.analytics !== true || !sessionRef) return;
+    if (!currentUser || isAdminUser() || consent?.analytics !== true || !sessionRef) return;
     const { update } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
     await update(sessionRef, { lastSeenAt: now(), activeSeconds });
   }
 
   function tick() {
-    if (!currentUser || consent?.analytics !== true || document.visibilityState !== 'visible') return;
+    if (!currentUser || isAdminUser() || consent?.analytics !== true || document.visibilityState !== 'visible') return;
     const t = now();
     if (lastTick) {
       const delta = Math.min(30, Math.max(0, (t - lastTick) / 1000));
@@ -10553,7 +10554,7 @@ function getNextAvailableId() {
   }
 
   async function startTracking() {
-    if (!currentUser || consent?.analytics !== true || sessionRef) return;
+    if (!currentUser || isAdminUser() || consent?.analytics !== true || sessionRef) return;
     const { ref, push, set } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
     sessionRef = push(ref(db, `visitorStats/sessions/${currentUser.uid}`));
     activeSeconds = 0;
@@ -10573,7 +10574,7 @@ function getNextAvailableId() {
     heartbeat = null;
     if (document.visibilityState === 'visible') tick();
     try {
-      if (sessionRef && currentUser && consent?.analytics === true) {
+      if (sessionRef && currentUser && !isAdminUser() && consent?.analytics === true) {
         const { update } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
         await update(sessionRef, { lastSeenAt: now(), activeSeconds, endedAt: now() });
       }
@@ -10584,7 +10585,7 @@ function getNextAvailableId() {
   }
 
   async function writeCurrentView() {
-    if (!currentViewRef || !currentUser || consent?.analytics !== true) return;
+    if (!currentViewRef || !currentUser || isAdminUser() || consent?.analytics !== true) return;
     const { update } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
     await update(currentViewRef, {
       lastSeenAt: now(),
@@ -10594,7 +10595,7 @@ function getNextAvailableId() {
   let currentViewStartedAt = 0;
 
   async function recordSongOpen(id, title) {
-    if (!currentUser || consent?.analytics !== true || !id) return;
+    if (!currentUser || isAdminUser() || consent?.analytics !== true || !id) return;
     try {
       if (currentViewRef) await writeCurrentView();
       const { ref, push, set } = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js');
@@ -10644,7 +10645,7 @@ function getNextAvailableId() {
       get(ref(db, 'visitorStats/songViews'))
     ]);
     const members = membersSnap.val() || {}, sessions = sessionsSnap.val() || {}, views = viewsSnap.val() || {};
-    adminRows = Object.keys(members).filter(uid => members[uid]?.consent?.analytics === true).map(uid => {
+    adminRows = Object.keys(members).filter(uid => uid !== ADMIN_UID && members[uid]?.consent?.analytics === true).map(uid => {
       const m = members[uid] || {}, ss = Object.values(sessions[uid] || {}), vv = Object.values(views[uid] || {});
       return {
         uid, name:m.displayName || '—', email:m.consent?.emailContact === true ? (m.email || '—') : '—',
@@ -10804,7 +10805,7 @@ function getNextAvailableId() {
       if (lastTick) tick();
       try { await writeSession(); await writeCurrentView(); } catch(e) {}
       lastTick = 0;
-    } else if (currentUser && consent?.analytics === true) {
+    } else if (currentUser && !isAdminUser() && consent?.analytics === true) {
       lastTick = now();
     }
   });
