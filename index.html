@@ -745,7 +745,7 @@ Bet es staigāšu kā pa rudeni.
             <label class="community-check"><input type="checkbox" id="emailConsent"> Atsevišķi piekrītu izmantot manu e-pastu saziņai.</label>
           </div>
           <div class="community-account-row">
-            <button type="button" id="communityLoginBtn" class="community-action-btn">Pieslēgties ar Google</button>
+            <button type="button" id="communityLoginBtn" class="community-action-btn" disabled>Pieslēgties ar Google</button>
             <button type="button" id="communitySaveConsentBtn" class="community-action-btn" title="Saglabāt izvēlēto piekrišanu" hidden="" aria-hidden="true">Apstiprināt piekrišanas izvēli</button>
             <button type="button" id="communityContentsBtn" class="community-account-row-btn community-open-contents-btn" hidden="" aria-label="Atvērt satura rādītāju">Atvērt satura rādītāju</button>
             <button type="button" id="communityMoreBtn" class="community-account-more" hidden="" aria-expanded="false">Izrakstīties</button>
@@ -10316,7 +10316,7 @@ function getNextAvailableId() {
     if ($('communityAuthAdminMatch')) $('communityAuthAdminMatch').textContent = 'Administratora konts: ' + (isAdmin ? 'JĀ' : 'NĒ');
     if (modalDiag && isAdmin) modalDiag.textContent = 'Administrators: ' + email + ' | Verificēts: ' + (user.emailVerified === true ? 'JĀ' : 'NĒ') + ' | UID: ' + user.uid;
   }
-  let auth, db, currentUser = null, consent = null;
+  let auth, db, authModule = null, currentUser = null, consent = null;
   let sessionRef = null, currentViewRef = null, lastTick = 0, activeSeconds = 0;
   let heartbeat = null, lastSongId = null, lastSongTitle = '';
   let adminRows = [];
@@ -10387,8 +10387,18 @@ function getNextAvailableId() {
     ]);
     const app = appMod.initializeApp(CONFIG, 'songbook-visitor-stats');
     auth = authMod.getAuth(app);
+    authModule = authMod;
+
+    // Iestata lokālo sesijas saglabāšanu inicializācijas laikā,
+    // nevis Google pogas klikšķa brīdī.
+    await authMod.setPersistence(auth, authMod.browserLocalPersistence);
+
     db = dbMod.getDatabase(app);
     window.__songbookStats = { auth, db };
+
+    // Google pieteikšanās poga pieejama tikai pēc Firebase sagatavošanas.
+    const loginButton = $('communityLoginBtn');
+    if (loginButton) loginButton.disabled = false;
     try {
       const redirectCredential = await authMod.getRedirectResult(auth);
       if (redirectCredential?.user) {
@@ -10516,14 +10526,16 @@ function getNextAvailableId() {
   }
 
   async function signIn() {
-    const authMod = await import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js');
-    const provider = new authMod.GoogleAuthProvider();
+    if (!auth || !authModule) {
+      throw new Error('Firebase vēl tiek inicializēts. Mēģini vēlreiz.');
+    }
+
+    const provider = new authModule.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
-    // GitHub Pages un Firebase authDomain ir dažādi domēni. Mobilajā Chrome
-    // signInWithRedirect var neizveidot sesiju trešo pušu krātuves ierobežojumu dēļ.
-    // Popup pieteikšanās saglabā šo pašu lapu un tās stāvokli, tāpēc QR ekrāns neatveras no jauna.
-    await authMod.setPersistence(auth, authMod.browserLocalPersistence);
-    const credential = await authMod.signInWithPopup(auth, provider);
+
+    // Popup tiek izsaukts tieši pēc lietotāja klikšķa, bez iepriekšējas
+    // asinhronas moduļa ielādes vai setPersistence gaidīšanas.
+    const credential = await authModule.signInWithPopup(auth, provider);
     currentUser = credential.user;
     pendingConsentChoice = null;
     if (typeof window.dismissQrFirstScreen === 'function') window.dismissQrFirstScreen();
