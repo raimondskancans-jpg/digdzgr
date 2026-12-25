@@ -7265,7 +7265,7 @@ latvijas nacionālās bibliotēkas krājumā saglabāts “čikāgas piecīšu�
 
   <script>
     const APP_KEY_UNIQUE = "raimondskancans_dziesmugramata_data_2026";
-    const SONGBOOK_BUILD_ID = '2026-12-25-uid-diagnostic-r2';
+    const SONGBOOK_BUILD_ID = '2026-12-23-google-return-r2';
     window.__SONGBOOK_BUILD_ID = SONGBOOK_BUILD_ID;
 
     // KATRA HTML FAILA DATI IR ATSEVIŠĶI. Tas ir kritiski svarīgi Android telefonā:
@@ -10233,7 +10233,7 @@ function getNextAvailableId() {
 
 <div id="adminStatsModal" role="dialog" aria-modal="true" aria-label="Apmeklētāju statistika">
   <div id="adminStatsCard">
-    <h3>Apmeklētāju statistika</h3><p style="font-size:10px;color:#666;margin:0 0 8px">HTML versija: 2026-12-25-uid-fix-r1</p>
+    <h3>Apmeklētāju statistika</h3><p style="font-size:10px;color:#666;margin:0 0 8px">HTML versija: 2026-12-25-uid-fix-r2</p>
     <p id="adminStatsSummary">Ielādē datus…</p>
     <div id="adminStatsHighlights" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0">
       <section style="padding:10px;border:1px solid #ddd;border-radius:10px"><strong>Populārākās dziesmas</strong><ol id="adminPopularSongs" style="padding-left:20px;margin:8px 0"><li>Vēl nav datu.</li></ol></section>
@@ -10271,9 +10271,9 @@ function getNextAvailableId() {
 
 <script type="module">
 (() => {
-  const ADMIN_UID = 'IP8fNFQeTEXUXO920C1rbNPPSIO2';
+  const ADMIN_UID = 'IP8fNFQeTEXUXO92OC1rbNPPSIO2';
   const isAdminUser = (user = currentUser) => !!user && user.uid === ADMIN_UID;
-  const SONGBOOK_BUILD_ID = '2026-12-25-uid-diagnostic-r2';
+  const SONGBOOK_BUILD_ID = '2026-12-25-uid-fix-r2';
   const CONFIG = {
     apiKey: 'AIzaSyA5AxDnEhA3kYFuTxscoQj0AC9lLKO-nRs',
     authDomain: 'digitala-dziesmu-gramata.firebaseapp.com',
@@ -10812,15 +10812,7 @@ function getNextAvailableId() {
       return;
     }
     if (currentUser.uid !== ADMIN_UID) {
-      const actualUid = String(currentUser.uid);
-      const expectedUid = String(ADMIN_UID);
-      const charCodes = value => Array.from(value).map((ch, index) => index + ':' + ch + '=U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' | ');
-      $('adminStatsSummary').textContent = 'UID salīdzinājums: ' + (actualUid === expectedUid ? 'VIENĀDI' : 'ATŠĶIRAS') +
-        '. Firebase UID garums: ' + actualUid.length + '; HTML UID garums: ' + expectedUid.length +
-        '; Firebase UID: ' + JSON.stringify(actualUid) + '; HTML UID: ' + JSON.stringify(expectedUid) +
-        '; Firebase rakstzīmes: ' + charCodes(actualUid) + '; HTML rakstzīmes: ' + charCodes(expectedUid) +
-        '. E-pasts: ' + (currentUser.email || 'nav norādīts') + '; verificēts: ' + (currentUser.emailVerified === true ? 'jā' : 'nē') +
-        '; versija: ' + SONGBOOK_BUILD_ID + '.';
+      $('adminStatsSummary').textContent = 'Administratora pārbaude: UID NESAKRĪT. E-pasts: ' + (currentUser.email || 'nav norādīts') + '; e-pasts verificēts: ' + (currentUser.emailVerified === true ? 'jā' : 'nē') + '; pašreizējais Firebase UID: ' + currentUser.uid + '; HTML administratora UID: ' + ADMIN_UID + '.';
       $('adminStatsBody').innerHTML = '<tr><td colspan="6">Dati netika nolasīti — administratora konta pārbaude neizdevās.</td></tr>';
       return;
     }
