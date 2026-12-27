@@ -737,10 +737,10 @@ Bet es staigāšu kā pa rudeni.
 
 
       <section id="communityAccess" aria-label="Dziesmu grāmatas kopiena">
-        <button type="button" id="communityOpenBtn" class="community-main-btn" hidden="">Google konts</button>
+        <button type="button" id="communityOpenBtn" class="community-main-btn">Google konts</button>
         <div id="communityPanel" class="community-panel">
           <div id="communityOptions" hidden="">
-            <p class="community-intro">Google konts ļauj pievienoties dziesmu grāmatas kopienai. Tu pats izvēlies, vai atļaut apmeklējumu un dziesmu skatījumu statistiku un vai atsevišķi atļaut saziņu pa e-pastu. Abas izvēles ir brīvprātīgas. Dziesmu grāmatu vari lietot arī bez konta.</p>
+            <p class="community-intro">Dziesmu grāmatas saturs ir publiski pieejams ikvienam. Lai izmantotu papildu iespējas — mūzikas saites, kopdziedāšanu un pārraidi uz TV — nepieciešams pieslēgties ar Google kontu. Pieslēgšanās pati par sevi nenozīmē piekrišanu statistikas uzskaitei vai e-pasta saziņai. Šīs izvēles ir atsevišķas un brīvprātīgas. Dziesmu vārdus un aprakstus var lasīt arī bez pieslēgšanās.</p>
             <label class="community-check"><input type="checkbox" id="analyticsConsent"> Piekrītu apmeklējumu un dziesmu skatījumu statistikas uzskaitei.</label>
             <label class="community-check"><input type="checkbox" id="emailConsent"> Atsevišķi piekrītu izmantot manu e-pastu saziņai.</label>
           </div>
@@ -751,7 +751,7 @@ Bet es staigāšu kā pa rudeni.
             <button type="button" id="communityMoreBtn" class="community-account-more" aria-expanded="false">Izrakstīties</button>
           </div>
           <div id="communityAccountDetails" class="community-account-details" hidden="" aria-hidden="true">
-            <button type="button" id="communityWithdrawBtn" class="community-secondary-btn" hidden="">Atsaukt piekrišanu un dzēst manus statistikas datus</button>
+            <button type="button" id="communityWithdrawBtn" class="community-secondary-btn" hidden="">Atsaukt abas piekrišanas un dzēst manus statistikas datus</button>
             <button type="button" id="communityLogoutBtn" class="community-secondary-btn">Izrakstīties no Google konta</button>
             <div id="communityAuthDiagnostics" style="display: block; padding: 9px; margin-top: 7px; border: 1px solid rgb(187, 187, 187); border-radius: 8px; background: rgb(247, 247, 247); color: rgb(34, 34, 34); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere;">
               <strong>Google konta pārbaude</strong><br>
@@ -7267,7 +7267,7 @@ latvijas nacionālās bibliotēkas krājumā saglabāts “čikāgas piecīšu�
 
   <script>
     const APP_KEY_UNIQUE = "raimondskancans_dziesmugramata_data_2026";
-    const SONGBOOK_BUILD_ID = '2026-12-26-firebase-admin-fix-r1';
+    const SONGBOOK_BUILD_ID = '2026-12-27-google-auth-optional-consent-r2';
     window.__SONGBOOK_BUILD_ID = SONGBOOK_BUILD_ID;
 
     // KATRA HTML FAILA DATI IR ATSEVIŠĶI. Tas ir kritiski svarīgi Android telefonā:
@@ -8310,6 +8310,10 @@ latvijas nacionālās bibliotēkas krājumā saglabāts “čikāgas piecīšu�
     }
 
     async function triggerCast() {
+      if (!window.__songbookHasGoogleUser?.()) {
+        alert('Lai pārraidītu dziesmu uz TV, pieslēdzies ar Google kontu.');
+        return;
+      }
       const song = songsData[currentSongId] || { lyrics: '' };
       const title = document.getElementById('currentSongTitle')?.innerText || (currentSongId + '. Dziesma');
       const lyrics = typeof song.lyrics === 'string' ? song.lyrics : '';
@@ -8960,6 +8964,10 @@ function getNextAvailableId() {
     }
 
     function playOrSearch(platformType) {
+      if (!window.__songbookHasGoogleUser?.()) {
+        alert('Lai izmantotu mūzikas saites, pieslēdzies ar Google kontu.');
+        return;
+      }
       let savedUrl = "";
       if (platformType === 'yt') savedUrl = document.getElementById('ytUrlInput').value.trim();
       if (platformType === 'sp') savedUrl = document.getElementById('spUrlInput').value.trim();
@@ -9787,6 +9795,10 @@ function getNextAvailableId() {
     }
 
     async function startGroupSingalong() {
+      if (!window.__songbookHasGoogleUser?.()) {
+        alert('Lai sāktu kopdziedāšanu, pieslēdzies ar Google kontu.');
+        return;
+      }
       const btn = document.getElementById('groupHostStartBtn');
       const status = document.getElementById('groupHostStatus');
       if (groupHostSessionActive && groupActiveCode) {
@@ -10324,6 +10336,7 @@ function getNextAvailableId() {
   let adminRows = [];
   let pendingConsentChoice = null;
   let communityAccountDetailsOpen = false;
+  window.__songbookHasGoogleUser = () => !!currentUser;
 
   const show = (id, yes) => { const el = $(id); if (el) el.hidden = !yes; };
   const updateConsentButton = () => {
@@ -10342,16 +10355,15 @@ function getNextAvailableId() {
     const hasSavedConsent = !!consent &&
       typeof consent.analytics === 'boolean' &&
       typeof consent.emailContact === 'boolean';
-    const needsConsentSetup = signed && (!!pendingConsentChoice || !hasSavedConsent);
+    const needsConsentSetup = signed; // izvēles vienmēr paliek pieejamas arī vēlākai maiņai
 
-    // 1) Nav pieslēgšanās redzama tikai Google poga.
-    // 2) Pēc autentifikācijas bez saglabātas piekrišanas redzama piekrišanas sadaļa.
-    // 3) Tikai pēc piekrišanas saglabāšanas redzamas abas galvenās darbības.
+    // Google autentifikācija ir papildu funkciju piekļuves nosacījums.
+    // Statistikas un e-pasta piekrišana ir brīvprātīga un nebloķē pakalpojumus.
     show('communityLoginBtn', !signed);
     show('communitySaveConsentBtn', needsConsentSetup);
-    show('communityContentsBtn', signed && !needsConsentSetup);
-    show('communityMoreBtn', signed && !needsConsentSetup);
-    show('communityWithdrawBtn', false);
+    show('communityContentsBtn', signed);
+    show('communityMoreBtn', signed);
+    show('communityWithdrawBtn', signed);
     show('communityLogoutBtn', signed);
 
     const options = $('communityOptions');
@@ -10378,6 +10390,10 @@ function getNextAvailableId() {
       diagButton.style.display = isAdmin ? 'block' : 'none';
     }
     renderAuthDiagnostics(currentUser);
+    // Viesim publiski pieejami dziesmu vārdi un apraksti; papildu rīki tikai Google sesijai.
+    document.querySelectorAll('.platforms-box, #groupSingalongControl, #castBtn').forEach(el => {
+      el.style.display = signed ? '' : 'none';
+    });
 
     if (!preserveConsentChecks) {
       if ($('analyticsConsent')) $('analyticsConsent').checked = !!consent?.analytics;
@@ -10536,6 +10552,8 @@ function getNextAvailableId() {
     if (!auth || !authModule) {
       throw new Error('Firebase vēl tiek inicializēts. Mēģini vēlreiz.');
     }
+    const explanation = 'Pieslēgšanās dziesmu grāmatai\n\nDziesmu grāmatas saturs ir publiski pieejams ikvienam. Lai izmantotu papildu iespējas — mūzikas saites, kopdziedāšanu un pārraidi uz TV — nepieciešams pieslēgties ar Google kontu.\n\nPieslēgšanās ļauj identificēt kontu un nodrošināt piekļuvi šīm funkcijām. Tā NAV piekrišana statistikas uzskaitei vai e-pasta saziņai. Abas izvēles ir atsevišķas un brīvprātīgas.\n\nVai turpināt uz Google pieslēgšanos?';
+    if (!window.confirm(explanation)) return;
 
     const provider = new authModule.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
