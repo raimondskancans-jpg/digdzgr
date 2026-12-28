@@ -46,6 +46,8 @@
       user-select: none;
       -webkit-user-select: none;
       padding: 10px 0;
+      border-radius: 22px;
+      background: radial-gradient(ellipse at 50% 18%, rgba(255, 239, 205, 0.13) 0%, rgba(255, 239, 205, 0.055) 38%, rgba(29, 8, 14, 0.025) 72%, transparent 100%);
     }
 
     .avatar-wrapper { position: relative; display: flex; justify-content: center; align-items: center; margin-top: 5px; }
@@ -759,9 +761,8 @@ Bet es staigāšu kā pa rudeni.
       </div>
 
 
-      <section id="communityAccessGate" aria-label="Google pieslēgšanās">
-        <button type="button" id="communityLoginBtn" class="community-main-btn">Pieslēgties ar Google</button>
-        <div id="communityLoginStatus" role="status" aria-live="polite" hidden></div>
+      <section id="communityAccessGate" aria-label="Pāreja uz dziesmu grāmatu">
+        <button type="button" id="firstScreenContinueBtn" class="community-main-btn">Pievienoties ar Google</button>
       </section>
 
     </div>
@@ -806,6 +807,8 @@ Bet es staigāšu kā pa rudeni.
 
 <section id="communityAccess" aria-label="Dziesmu grāmatas kopiena">
         <div id="communityPanel" class="community-panel">
+          <button type="button" id="communityLoginBtn" class="community-main-btn">Atvērt Google pieteikšanos</button>
+          <div id="communityLoginStatus" role="status" aria-live="polite" hidden></div>
           <div id="communityOptions">
             <p class="community-intro">Dziesmu grāmatas saturs ir publiski pieejams ikvienam. Lai izmantotu papildu iespējas — mūzikas saites, kopdziedāšanu un pārraidi uz TV — nepieciešams pieslēgties ar Google kontu. Pieslēgšanās pati par sevi nenozīmē piekrišanu statistikas uzskaitei vai e-pasta saziņai. Šīs izvēles ir atsevišķas un brīvprātīgas. Dziesmu vārdus un aprakstus var lasīt arī bez pieslēgšanās.</p>
             <div id="communityConsentChoices" hidden>
@@ -10638,7 +10641,7 @@ function getNextAvailableId() {
       throw new Error('Firebase vēl tiek inicializēts. Mēģini vēlreiz.');
     }
 
-    // Pēc lietotāja izvēles pārejam uz otro ekrānu un parādām pārbaudes statusu.
+    // Google pieteikšanās tiek sākta tikai no otrā ekrāna; parādām pārbaudes statusu.
     showPage(2);
     const communityPanel = $('communityPanel');
     if (communityPanel) communityPanel.hidden = false;
@@ -10657,7 +10660,7 @@ function getNextAvailableId() {
       return credential;
     } catch (e) {
       status('');
-      showPage(1);
+      showPage(2);
       const gateStatus = $('communityLoginStatus');
       if (gateStatus) {
         gateStatus.textContent = 'Google pieslēgšanās netika pabeigta. Vari mēģināt vēlreiz. ' + (e.message || '');
@@ -11031,6 +11034,11 @@ function getNextAvailableId() {
     }
   });
 
+  $('firstScreenContinueBtn')?.addEventListener('click', () => {
+    showPage(2);
+    const gateStatus = $('communityLoginStatus');
+    if (gateStatus) { gateStatus.hidden = true; gateStatus.textContent = ''; }
+  });
   $('communityLoginBtn')?.addEventListener('click', async () => {
     const button = $('communityLoginBtn');
     if (button) button.disabled = true;
